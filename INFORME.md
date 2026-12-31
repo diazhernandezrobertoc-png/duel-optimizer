@@ -41,7 +41,7 @@ YGJSON 0.6.0 (23/12/2026), huellas SHA-256 comprobadas. Detalle: data/informe-co
 No soy abogado. Antes de publicar en abierto, ten en cuenta que textos e imágenes son propiedad de Konami y otros.
 
 ## Fase 3 (31/12/2026): estado
-No publicada. Falta un sitio desde el que el Worker pueda leer los archivos de la app (GitHub).
+PUBLICADA en https://duel-optimizer.fitlab-web.workers.dev (31/12/2026). La columna «Sin probar en producción» sigue vigente, salvo la descarga y guardado de imágenes en D1, comprobada con Mago Oscuro.
 
 | Función | Probado en local | Sin probar en producción |
 |---|---|---|
@@ -56,6 +56,6 @@ No publicada. Falta un sitio desde el que el Worker pueda leer los archivos de l
 | Optimizador | Cálculo y validación sí; IA con un doble | Workers AI real |
 | PWA sin conexión | Sí, Chromium | Instalación en iPhone y Android |
 
-Creado en Cloudflare: base D1 duel-optimizer-db (con sus tablas). fitlab sin cambios. No existe aún el Worker duel-optimizer.
-La dirección sería duel-optimizer.fitlab-web.workers.dev: el subdominio es de la cuenta y cambiarlo afectaría a fitlab.
+Creado en Cloudflare: base D1 duel-optimizer-db (con sus tablas). fitlab sin cambios. Worker duel-optimizer creado; sirve los archivos del commit 8629966 de GitHub (un cambio en la app requiere actualizar SRC_BASE).
+La dirección es duel-optimizer.fitlab-web.workers.dev: el subdominio es de la cuenta y cambiarlo afectaría a fitlab.
 No hay recuperación de contraseña ni actualización automática del catálogo.
