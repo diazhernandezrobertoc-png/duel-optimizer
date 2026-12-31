@@ -23,6 +23,9 @@ const { DatabaseSync } = require('node:sqlite');
     for (let i = 0; i < times; i++) await t.getByRole('button', { name: '+ Añadir' }).click(); };
   for (const n of ['Mago Oscuro', 'Círculo de Magia Oscuro', 'Varita de Mago', 'Alma Eterna']) await add(n, 3);
   await p.getByText('MAIN 12/60').waitFor();
+  await p.getByText('Crear un mazo a partir de cartas').click(); await p.getByPlaceholder('Elige hasta 4 cartas…').fill('Mago Oscuro'); await p.locator('.hit').first().click();
+  await btn('Montar mazo').click(); await btn('Guardar como mazo nuevo').click(); await p.getByText('MAIN 40/60').waitFor(); await p.screenshot({ path: '/tmp/auto.png' });
+  await p.locator('select[aria-label="Mazo"]').selectOption({ index: 1 }); await p.getByText('MAIN 12/60').waitFor();
   // YDK: exportar e importar
   const [dl] = await Promise.all([p.waitForEvent('download'), btn('Exportar YDK').click()]);
   const ydk = fs.readFileSync(await dl.path(), 'utf8'); assert(ydk.includes('46986414'), 'ydk');

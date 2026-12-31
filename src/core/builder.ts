@@ -1,0 +1,58 @@
+import type { Card, Deck, Result } from './types';
+import { relations, directReason } from './relations';
+import { emptyDeck, add, addError, zoneFor, limitOf } from './deck';
+import { suggestRoles } from './analyze';
+
+/** Selección editorial de genéricas habituales. NO son datos de torneos. */
+export const GENERICS = ['Ash Blossom & Joyous Spring', 'Infinite Impermanence', 'Effect Veiler', 'Nibiru, the Primal Being', 'Ghost Ogre & Snow Rabbit',
+  'Ghost Belle & Haunted Mansion', 'Droll & Lock Bird', 'Forbidden Droplet', "Harpie's Feather Duster", 'Lightning Storm', 'Dark Ruler No More', 'Evenly Matched'];
+export interface Pick { id: number; qty: number; zone: 'main' | 'extra'; reason: string }
+
+export function buildDeck(seeds: Card[], all: Card[], meta: Result[] = []) {
+  const byId = new Map(all.map((c) => [c.id, c]));
+  const found = new Map<number, { card: Card; score: number; reason: string; direct: boolean }>();
+  for (const seed of seeds)
+    for (const r of relations(seed, all)) {
+      // Solo interacciones por texto o arquetipo; las coincidencias genéricas no entran.
+      const direct = r.group === 'direct';
+      const arch = r.group === 'archetype' || r.group === 'protection';
+      const mention = r.group === 'synergy' && r.evidence === 'texto';
+      if (!(direct || arch || mention) || limitOf(r.card) === 0) continue;
+      const roles = suggestRoles(r.card);
+      const score = (direct ? 10 : arch ? 5 : 3) + (roles.includes('starter') ? 4 : 0) + (roles.includes('extender') ? 2 : 0)
+        - ((r.card.level ?? 0) >= 7 && zoneFor(r.card) === 'main' && !roles.length ? 3 : 0);
+      const old = found.get(r.card.id);
+      if (old) { old.score += score; old.direct ||= direct; }
+      else found.set(r.card.id, { card: r.card, score, direct, reason: `Con ${seed.nameEs ?? seed.name}: ${r.reason}` });
+    }
+  let deck: Deck = emptyDeck(('Mazo de ' + seeds.map((s) => s.nameEs ?? s.name).join(' + ')).slice(0, 80));
+  const picks: Pick[] = [];
+  const put = (card: Card, qty: number, reason: string, max = 40) => {
+    const zone = zoneFor(card) as 'main' | 'extra';
+    let n = 0;
+    while (n < qty && !(zone === 'main' && deck.main.length >= max) && !addError(deck, card, zone)) { deck = add(deck, card, zone); n++; }
+    if (n) picks.push({ id: card.id, qty: n, zone, reason });
+  };
+  for (const s of seeds) put(s, zoneFor(s) === 'extra' ? 2 : 3, 'Carta elegida por ti.');
+  const ranked = [...found.values()].filter((x) => !seeds.some((s) => s.id === x.card.id))
+    .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name));
+  for (const x of ranked) {
+    if (zoneFor(x.card) === 'extra') {
+      // Solo monstruos del Extra Deck ligados a las cartas elegidas o a su arquetipo.
+      if (deck.extra.length < 15) put(x.card, 1, x.reason);
+    } else {
+      const starter = suggestRoles(x.card).includes('starter');
+      put(x.card, starter ? 3 : x.direct ? 2 : 1, x.reason, 28);
+    }
+  }
+  const engine = deck.main.length;
+  const use = new Map<number, number>();
+  for (const r of meta) for (const id of new Set([...r.main])) use.set(id, (use.get(id) ?? 0) + 1);
+  const fromMeta = [...use].filter(([, n]) => meta.length >= 3 && n / meta.length >= 0.4).sort((a, b) => b[1] - a[1])
+    .map(([id]) => byId.get(id)).filter((c): c is Card => !!c && zoneFor(c) === 'main' && !c.archetypes.length);
+  for (const c of fromMeta) put(c, 3, `Aparece en ${use.get(c.id)} de ${meta.length} listas que registraste en Meta.`);
+  for (const n of GENERICS) { const c = all.find((x) => x.name === n); if (c) put(c, 3, 'Genérica habitual (selección de la app, no datos de torneos).'); }
+  deck.roles = Object.fromEntries(deck.main.map((id) => [id, suggestRoles(byId.get(id)!)]));
+  return { deck, picks, engine };
+}
+export { directReason };

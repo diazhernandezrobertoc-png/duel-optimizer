@@ -5,6 +5,7 @@ import * as D from '../core/deck';
 import { analyze, searchLinks, suggestRoles, ROLES } from '../core/analyze';
 import { candidates, validateChanges, applyChange, mathSuggestions, type Change } from '../core/optimize';
 import { get, put, type Item } from './db';
+import { buildDeck } from '../core/builder';
 
 export const pct = (x: number) => (x * 100).toFixed(1) + ' %';
 const uid = () => crypto.randomUUID();
@@ -110,6 +111,20 @@ export function Optimizer({ deck, byId, update, cards }: P & { cards: Card[] }) 
       <div className="row"><button className="gold" onClick={() => { const ok = validateChanges([c], deck, byId, cards, keep); if (ok.length) { update(applyChange(deck, ok[0])); setChanges(changes.filter((_, j) => j !== i)); } else setState('Ese cambio ya no es posible.'); }}>Aceptar</button>
         <button onClick={() => setChanges(changes.filter((_, j) => j !== i))}>Rechazar</button></div></div>)}
   </>;
+}
+
+export function AutoDeck({ cards, byId, onCreate }: { cards: Card[]; byId: Map<number, Card>; onCreate: (d: Deck) => void }) {
+  const [seeds, setSeeds] = useState<Card[]>([]), [out, setOut] = useState<ReturnType<typeof buildDeck>>();
+  return <details className="panel"><summary>✨ Crear un mazo a partir de cartas</summary>
+    <Picker cards={cards} label="Elige hasta 4 cartas…" onPick={(c) => { setOut(undefined); if (seeds.length < 4 && !seeds.some((s) => s.id === c.id)) setSeeds([...seeds, c]); }} />
+    <div className="chips">{seeds.map((s) => <button key={s.id} onClick={() => { setOut(undefined); setSeeds(seeds.filter((x) => x.id !== s.id)); }}>{displayName(s)} ✕</button>)}</div>
+    <button className="gold" disabled={!seeds.length} onClick={async () => setOut(buildDeck(seeds, cards, (await get<Result[]>('meta')) ?? []))}>Montar mazo</button>
+    {out && <><p><b>Main {out.deck.main.length} · Extra {out.deck.extra.length}</b> · {out.engine} cartas del motor</p>
+      {out.deck.main.length < 40 && <p className="warn">No hay suficientes cartas relacionadas: complétalo a mano hasta 40.</p>}
+      <button className="gold" onClick={() => { onCreate(out.deck); setOut(undefined); setSeeds([]); }}>Guardar como mazo nuevo</button>
+      {out.picks.map((p) => <p key={p.id}><b>{p.qty}× {nameOf(byId, p.id)}</b> <span className="tag">{p.zone.toUpperCase()}</span><br /><small>{p.reason}</small></p>)}</>}
+    <p><small>Es un borrador legal basado en el texto de las cartas, no un mazo probado en torneo. Después puedes pedir mejoras a la IA en «Analizar → Optimizador».</small></p>
+  </details>;
 }
 
 export function Collection({ deck, byId, cards, onBuy }: { deck: Deck; byId: Map<number, Card>; cards: Card[]; onBuy: (l: Omit<Item, 'key' | 'done'>[]) => void }) {

@@ -5,7 +5,7 @@ import { unpack, search, displayName, cardmarketUrl, productUrl, ES_STATUS, type
 import * as D from '../core/deck';
 import { relations, GROUPS, type Group } from '../core/relations';
 import { atLeast, draw, monteCarlo } from '../core/prob';
-import { Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account } from './Extra';
+import { Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
 interface Catalog { manifest: Manifest; cards: Card[]; history: { date: string; name: string; from: string; to: string }[]; banlist: { date: string; source: string; mismatches: string[] } }
@@ -232,6 +232,7 @@ function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, de
   const problems = cards.length ? D.validate(deck, byId) : [];
 
   return <>
+    <AutoDeck cards={cards} byId={byId} onCreate={(d) => { create(d); setMsg(`Creado «${d.name}».`); }} />
     {text('q', 'Buscar carta por nombre…')}
     <details><summary>Filtros</summary><div className="filters">
       {text('effect', 'Texto del efecto (inglés)')}{text('archetype', 'Arquetipo')}{text('race', 'Tipo (p. ej. Dragon)')}

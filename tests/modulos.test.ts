@@ -39,3 +39,13 @@ test('optimizador: solo cartas reales, legales y candidatas', () => {
   assert.equal(applyChange(d, out[0]).main.length, d.main.length);
   assert.equal(validateChanges([{ add: pool[0].id, remove: rm }], d, byId, pool, [rm]).length, 0);
 });
+import { buildDeck } from '../src/core/builder';
+test('crear mazo desde cartas: legal, 40 cartas y con motivo', () => {
+  for (const names of [['Dark Magician'], ['Buster Blader'], ['Lunalight Black Sheep'], ['Nekroz of Brionac'], ['Blue-Eyes White Dragon'], ['Dark Magician', 'Buster Blader']]) {
+    const r = buildDeck(names.map(get), cards);
+    console.log(names.join('+'), r.deck.main.length, r.deck.extra.length, r.engine, r.picks.slice(1, 8).map((p) => byId.get(p.id)!.name).join('; '));
+    assert.equal(r.deck.main.length, 40); assert.ok(r.deck.extra.length <= 15);
+    assert.deepEqual(D.validate(r.deck, byId), []);
+    assert.ok(r.picks.every((p) => p.reason));
+  }
+});
