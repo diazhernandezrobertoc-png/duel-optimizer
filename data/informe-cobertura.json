@@ -1,0 +1,66 @@
+{
+ "cartas": 14108,
+ "nombreEspanolOficial": 9,
+ "nombreEspanolSecundario": 14034,
+ "nombreEspanolPendiente": 65,
+ "textoEspanol": 13986,
+ "conImpresionEspanola": 14002,
+ "impresionesEs": 39760,
+ "impresionesEn": 45710,
+ "sinPassword": 17,
+ "conArquetipo": 9451,
+ "conMetacardCardmarket": 13998,
+ "productosCardmarket": 28942,
+ "impresionesEsConProducto": 26458,
+ "correspondenciasAmbiguas": 0,
+ "diferenciasNombre": [
+  {
+   "konamiId": 6488,
+   "yamlYugi": "HÉROE Elemental Wildedge",
+   "ygjson": "HÉROE Elemental Wiledge"
+  },
+  {
+   "konamiId": 8168,
+   "yamlYugi": "Scopen Morfotrónico",
+   "ygjson": "Microscopen Morfotrónico"
+  },
+  {
+   "konamiId": 6983,
+   "yamlYugi": "Prominenecia de la Tormenta de Fuego",
+   "ygjson": "Prominenecia de la Tormenta de Feugo"
+  },
+  {
+   "konamiId": 8002,
+   "yamlYugi": "Reactor de Hechizos · NEO",
+   "ygjson": "Reactor de Hechizos ・NEO"
+  },
+  {
+   "konamiId": 7306,
+   "yamlYugi": "Super Invocación Doble",
+   "ygjson": "Súper Invocación Doble"
+  },
+  {
+   "konamiId": 5219,
+   "yamlYugi": "El Secreto del Retrato",
+   "ygjson": "EL Secreto del Retrato"
+  },
+  {
+   "konamiId": 11543,
+   "yamlYugi": "Base Celestial Aploqlifuerte",
+   "ygjson": "Base Celestial Apoqlifuerte"
+  },
+  {
+   "konamiId": 5968,
+   "yamlYugi": "Ejército de Pirañas",
+   "ygjson": "Ejército de Pira"
+  },
+  {
+   "konamiId": 7998,
+   "yamlYugi": "Reactor de Invocación・CIELO",
+   "ygjson": "Reactor de Invocación ・CIELO"
+  }
+ ],
+ "imagenesAlmacenadas": 0,
+ "discrepanciasBanlist": [],
+ "errores": []
+}

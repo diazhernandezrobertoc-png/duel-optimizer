@@ -1,0 +1,11 @@
+{
+ "version": "c7bcd7ef436b",
+ "sha256": "c7bcd7ef436b3c01fbb2a9271bf572bda3ed25bdc06c6453aa87e62b7fad091c",
+ "imported": "2026-12-31T16:23:33.861Z",
+ "sourceDate": "2026-12-30T23:18:27+00:00",
+ "sourceCommit": "37708f16d61cf6c8cac34b26d5f684bedddb75d2",
+ "limitCommit": "f21a1da62a3a86c5dbb14eb081b7749e548ab227",
+ "banlist": "2026-10-19",
+ "cards": 14108,
+ "ygjson": "0.6.0 (2026-12-23)"
+}

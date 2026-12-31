@@ -1,0 +1,61 @@
+# DUEL OPTIMIZER: informe de datos (31/12/2026)
+
+## Cobertura
+| Dato | Resultado |
+|---|---|
+| Cartas TCG (sin fichas) | 14.108 |
+| Nombre español verificado en la base oficial | 9 |
+| Nombre español de fuente secundaria | 14.034 |
+| Nombre español pendiente (incluye 9 diferencias entre fuentes) | 65 |
+| Cartas con impresión en español | 14.002 |
+| Cartas con cardmarketMetacardId | 13.998 |
+| Productos de Cardmarket distintos | 28.942 |
+| Impresiones ES con producto | 26.458 de 39.760 (67 %) |
+| Relaciones textuales directas | 2.879 |
+| Banlist TCG 19/10/2026 | 0 discrepancias |
+| Imágenes almacenadas | 0 |
+
+YGJSON 0.6.0 (23/12/2026), huellas SHA-256 comprobadas. Detalle: data/informe-cobertura.json.
+
+## Fuentes y condiciones
+- yaml-yugi: textos de cartas (c) Studio Dice/Shueisha, TV Tokyo, Konami. Su código es AGPL-3.0 (aquí no se usa). No he visto una licencia que autorice redistribuir los textos.
+- yaml-yugi-limit-regulation: regulaciones e historial (76 listas); misma separación código/datos.
+- Konami (yugioh-card.com): lista vigente, transcrita en data/oficial/. La fecha sale de la propia página de la lista. No confirma por escrito su alcance europeo; la web europea de Konami no mostraba fecha.
+- YGJSON: según su README, herramientas MIT y datos CC BY 4.0; ids de Cardmarket por correspondencia 1:1. Integrado con tu permiso. Exige atribución (está en Ajustes). Sus datos provienen a su vez de Konami, Yugipedia, YGOPRODeck, TCGCSV y Cardmarket, cada uno con sus condiciones.
+- YGOPRODeck: pide descargar y realojar las imágenes, sin enlazarlas. El arte sigue siendo de Konami.
+- Cardmarket: no admite solicitudes nuevas de API. Sin scraping y sin precios.
+- Cloudflare R2: gratis hasta 10 GB-mes, 1M escrituras y 10M lecturas al mes; salida gratis.
+
+## Pendiente
+1. 33 % de las impresiones ES sin producto. El formato del enlace directo ?idProduct= no se ha podido comprobar.
+2. Imágenes: publicar worker/ y el bucket R2. Las ilustraciones alternativas ya tienen ID (YGJSON) y se muestran cuando hay proxy.
+3. Edición (1ª, ilimitada, limitada): solo consta donde hay producto identificado.
+4. Nombres de arquetipo en español.
+5. Combos: no hay rutas verificadas, por eso no existe esa categoría.
+6. Actualización automática: .github/workflows/catalogo.yml sin probar; necesita tu GitHub y Cloudflare.
+7. check-banlist.mjs sin probar contra la web. Una lista nueva se transcribe a data/oficial/banlist-tcg.json antes de importar.
+8. Sinergias y genéricas son amplias (cientos por carta) y de confianza media o baja.
+9. Supabase: esquema y carga probados en PostgreSQL local; no hay proyecto real conectado.
+
+## Legal
+No soy abogado. Antes de publicar en abierto, ten en cuenta que textos e imágenes son propiedad de Konami y otros.
+
+## Fase 3 (31/12/2026): estado
+No publicada. Falta un sitio desde el que el Worker pueda leer los archivos de la app (GitHub).
+
+| Función | Probado en local | Sin probar en producción |
+|---|---|---|
+| Constructor, YDK, mazos persistentes | Sí, móvil emulado | iPhone y Android reales |
+| Cartas relacionadas | Sí, catálogo real | |
+| Analizador (7 puntuaciones) y simulador | Sí, contrastado con simulación | |
+| Colección y lista de compra | Sí | Enlace directo de producto |
+| Combos: búsquedas detectadas y anotados a mano | Sí | No hay combos verificados |
+| Meta: registro manual con fuente | Solo validación de la interfaz | Sin datos ni fuente automática |
+| Cuentas y sincronización | Sí, Worker real sobre SQLite | D1 |
+| Imágenes guardadas en D1 | Caché probada con datos simulados | Descarga desde YGOPRODeck |
+| Optimizador | Cálculo y validación sí; IA con un doble | Workers AI real |
+| PWA sin conexión | Sí, Chromium | Instalación en iPhone y Android |
+
+Creado en Cloudflare: base D1 duel-optimizer-db (con sus tablas). fitlab sin cambios. No existe aún el Worker duel-optimizer.
+La dirección sería duel-optimizer.fitlab-web.workers.dev: el subdominio es de la cuenta y cambiarlo afectaría a fitlab.
+No hay recuperación de contraseña ni actualización automática del catálogo.
