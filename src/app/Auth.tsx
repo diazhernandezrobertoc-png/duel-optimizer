@@ -20,7 +20,7 @@ function Login({ onDone }: { onDone: () => void }) {
   };
   return <div className="auth"><form onSubmit={send}><Logo />
     <h2>{signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
-    <label>Correo<input type="email" autoComplete="username" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+    <label>Correo o usuario anterior<input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
     <label>Contraseña (mínimo 8)<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {signup && owner && <label>Código de propietario<input autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
     {msg && <p role="alert" className="warn">{msg}</p>}

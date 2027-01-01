@@ -34,7 +34,7 @@ import { d1 } from './d1';
   const pages: any[] = [];
   const page = async (desktop = false) => { const o = desktop ? { viewport: { width: 1280, height: 800 } } : { ...devices['iPhone 13'], defaultBrowserType: undefined };
     const p = await (await b.newContext(o)).newPage(); p.errors = []; p.on('pageerror', (e: any) => p.errors.push(e.message)); p.on('dialog', (d: any) => d.accept()); p.setDefaultTimeout(8000); pages.push(p); await p.goto(base + '/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
-  const signup = async (p: any, mail: string, code?: string) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
+  const signup = async (p: any, mail: string, code?: string) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo o usuario anterior').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
     if (code) { await p.getByRole('button', { name: 'Soy el propietario' }).click(); await p.getByLabel('Código de propietario').fill(code); } await p.getByRole('button', { name: 'Registrarme' }).click(); };
   const btn = (p: any, n: string | RegExp) => p.getByRole('button', { name: n, exact: typeof n === 'string' }).first();
   const profile = async (p: any, name: string) => { await p.getByLabel('Nombre de usuario').fill(name); await btn(p, 'Guardar perfil').click(); };

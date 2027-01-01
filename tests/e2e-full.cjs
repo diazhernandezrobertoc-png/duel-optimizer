@@ -17,7 +17,7 @@ const { DatabaseSync } = require('node:sqlite');
     r.writeHead(res.status, Object.fromEntries(res.headers)); r.end(Buffer.from(await res.arrayBuffer())); }).listen(8124);
   const b = await chromium.launch(), dev = { ...devices['iPhone 13'], defaultBrowserType: undefined };
   const page = async () => { const p = await (await b.newContext({ ...dev })).newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
-  const signup = async (p, mail, code) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
+  const signup = async (p, mail, code) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo o usuario anterior').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
     if (code) { await p.getByRole('button', { name: 'Soy el propietario' }).click(); await p.getByLabel('Código de propietario').fill(code); } await p.getByRole('button', { name: 'Registrarme' }).click(); };
   const enter = async (p) => { await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByPlaceholder('Buscar carta por nombre…').waitFor(); await p.getByText('Descargando catálogo…').waitFor({ state: 'detached' }); };
   const p = await page(); await p.screenshot({ path: '/tmp/login.png' }); await signup(p, 'dueno@prueba.com', 'CODIGO'); await p.getByText('Herramientas').waitFor(); await p.screenshot({ path: '/tmp/home.png', fullPage: true }); await enter(p);
@@ -54,7 +54,7 @@ const { DatabaseSync } = require('node:sqlite');
   await btn('Más').click(); await btn('Meta').click(); await btn('Guardar').click(); await p.getByText('Faltan torneo', { exact: false }).waitFor();
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal');
   // Segundo dispositivo del propietario: entra y baja los datos
-  const q = await page(); await q.getByLabel('Correo').fill('dueno@prueba.com'); await q.getByLabel('Contraseña (mínimo 8)').fill('clave-segura'); await q.getByRole('button', { name: 'Entrar' }).click(); await enter(q);
+  const q = await page(); await q.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await q.getByLabel('Contraseña (mínimo 8)').fill('clave-segura'); await q.getByRole('button', { name: 'Entrar' }).click(); await enter(q);
   await q.locator('header').getByRole('button', { name: 'Mi perfil' }).click();
   await Promise.all([q.waitForEvent('load'), q.getByRole('button', { name: 'Bajar de la nube' }).click()]); await enter(q); await q.getByText('MAIN 12/60').waitFor();
   // Usuario nuevo: pendiente, aprobado, caducado, renovado y suspendido

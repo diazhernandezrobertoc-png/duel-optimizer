@@ -150,7 +150,8 @@ async function api(request, env, path) {
     if (!name || name.length > 100 || !/^[0-9a-f]{64}$/.test(password ?? '')) return fail(400, 'Datos no válidos.');
     let u = await one(env, 'select * from users where name = ?', name);
     if (path === '/api/register') {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) return fail(400, 'Escribe un correo válido.');
+      // Las cuentas nuevas usan correo; las anteriores, con nombre de usuario, se siguen reconociendo.
+      if (!u && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) return fail(400, 'Escribe un correo válido.');
       let role = 'user';
       if (code) {
         if (!env.OWNER_CODE_HASH || (await sha(String(code).trim())) !== env.OWNER_CODE_HASH || (await one(env, "select 1 as x from users where role = 'owner'"))) return fail(403, 'Código de propietario no válido o ya usado.');
