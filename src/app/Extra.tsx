@@ -7,6 +7,8 @@ import { mathSuggestions } from '../core/optimize';
 import { advise, type Advice } from '../core/advisor';
 import { get, put, type Item } from './db';
 import { buildDeck } from '../core/builder';
+import { req, stretch, day, left, ROLE, type Me } from './session';
+import { logout } from './Auth';
 
 export const pct = (x: number) => (x * 100).toFixed(1) + ' %';
 const uid = () => crypto.randomUUID();
@@ -198,41 +200,39 @@ export function Meta({ byId }: { byId: Map<number, Card> }) {
   </>;
 }
 
-async function stretch(user: string, password: string) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('duel-optimizer:' + user.toLowerCase()), iterations: 210000 }, key, 256);
-  return [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, '0')).join('');
-}
 const KEYS = ['decks', 'coleccion', 'compra', 'combos', 'meta'];
-export function Account() {
-  const [s, setS] = useStored<{ token: string; user: string; version: number } | null>('sesion', null);
-  const [user, setUser] = useState(''), [password, setPassword] = useState(''), [msg, setMsg] = useState('');
-  const req = async (path: string, method: string, body?: unknown, token?: string) => {
-    const r = await fetch(path, { method, body: body ? JSON.stringify(body) : undefined, headers: token ? { authorization: 'Bearer ' + token } : {} });
-    return { status: r.status, j: await r.json().catch(() => ({ error: 'Sin conexión con el servidor.' })) };
-  };
-  const enter = async (path: string) => { try { if (password.length < 8) return setMsg('La contraseña necesita al menos 8 caracteres.'); const { status, j } = await req(path, 'POST', { user, password: await stretch(user, password) }); if (status !== 200) return setMsg(j.error); setS({ token: j.token, user: j.user, version: -1 }); setPassword(''); setMsg(''); } catch { setMsg('Sin conexión.'); } };
-  const upload = async (force: boolean) => {
+export function Account({ me }: { me: Me }) {
+  const u = me.user;
+  const [msg, setMsg] = useState(''), [old, setOld] = useState(''), [next, setNext] = useState('');
+  const upload = async (force: boolean): Promise<void> => {
     const data: Record<string, unknown> = {}; for (const k of KEYS) data[k] = (await get(k)) ?? [];
-    let version = s!.version;
-    if (force) version = (await req('/api/sync', 'GET', undefined, s!.token)).j.version;
-    const { status, j } = await req('/api/sync', 'PUT', { version: Math.max(0, version), data }, s!.token);
+    let version = (await get<number>('nube')) ?? 0;
+    if (force) version = (await req('api/sync')).j.version;
+    const { status, j } = await req('api/sync', 'PUT', { version, data });
     if (status === 409) return confirm('La nube tiene cambios de otro dispositivo. ¿Sustituirlos por los de este?') ? upload(true) : setMsg('No se ha subido nada.');
     if (status !== 200) return setMsg(j.error);
-    setS({ ...s!, version: j.version }); setMsg('Datos guardados en la nube.');
+    await put('nube', j.version); setMsg('Datos guardados en la nube.');
   };
   const download = async () => {
-    const { status, j } = await req('/api/sync', 'GET', undefined, s!.token);
+    const { status, j } = await req('api/sync');
     if (status !== 200) return setMsg(j.error);
     if (!j.data) return setMsg('Todavía no hay datos en la nube.');
     if (!confirm('Se sustituirán los datos de este dispositivo por los de la nube.')) return;
     for (const k of KEYS) if (Array.isArray(j.data[k])) await put(k, j.data[k]);
-    await put('sesion', { ...s!, version: j.version }); location.reload();
+    await put('nube', j.version); location.reload();
   };
-  return <div className="panel"><h2>Cuenta</h2>
-    {s ? <><p>Sesión de <b>{s.user}</b></p><div className="row wrap"><button className="gold" onClick={() => upload(false)}>Subir a la nube</button><button onClick={download}>Bajar de la nube</button><button onClick={() => setS(null)}>Cerrar sesión</button></div></>
-      : <><input placeholder="Usuario" autoCapitalize="none" value={user} onChange={(e) => setUser(e.target.value)} /><input type="password" placeholder="Contraseña (mínimo 8)" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <div className="row"><button className="gold" onClick={() => enter('/api/login')}>Entrar</button><button onClick={() => enter('/api/register')}>Crear cuenta</button></div>
-        <p><small>No hay recuperación de contraseña: guárdala bien.</small></p></>}
-    {msg && <p>{msg}</p>}</div>;
+  const change = async () => {
+    if (next.length < 8) return setMsg('La contraseña nueva necesita al menos 8 caracteres.');
+    const r = await req('api/password', 'POST', { old: await stretch(u.email, old), next: await stretch(u.email, next) });
+    if (r.status !== 200) return setMsg(r.j.error);
+    setOld(''); setNext(''); setMsg('Contraseña cambiada.');
+  };
+  return <><div className="panel"><h2>Mi perfil</h2><p><b>{u.email}</b> <span className="tag">{ROLE[u.role]}</span></p>
+    <p>{u.role === 'owner' ? 'Acceso permanente.' : `Acceso hasta el ${day(u.expires)} (${left(u.expires)}).`}</p>
+    <div className="row wrap"><button className="gold" onClick={() => upload(false)}>Subir a la nube</button><button onClick={download}>Bajar de la nube</button><button onClick={logout}>Cerrar sesión</button></div></div>
+    <details className="panel"><summary>Cambiar contraseña</summary>
+      <input type="password" placeholder="Contraseña actual" value={old} onChange={(e) => setOld(e.target.value)} />
+      <input type="password" placeholder="Contraseña nueva" value={next} onChange={(e) => setNext(e.target.value)} />
+      <button onClick={change}>Cambiar</button></details>
+    {msg && <p className="notice">{msg}</p>}</>;
 }

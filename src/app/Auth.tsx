@@ -1,0 +1,66 @@
+import React, { useEffect, useState } from 'react';
+import { req, stretch, day, type Me } from './session';
+import { setUser } from './db';
+
+const store = { get: () => { try { return JSON.parse(localStorage.getItem('do_me') ?? 'null') as Me | null; } catch { return null; } }, set: (v: Me | null) => { try { v ? localStorage.setItem('do_me', JSON.stringify(v)) : localStorage.removeItem('do_me'); } catch {} } };
+
+export async function logout() { await req('api/logout', 'POST', {}); store.set(null); location.reload(); }
+
+const Logo = () => <div className="logo"><svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true"><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="none" stroke="#e8c15a" strokeWidth="2.5" /><path d="M24 12l9 12-9 12-9-12z" fill="#e8c15a" /></svg><h1>DUEL <b>OPTIMIZER</b></h1></div>;
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [signup, setSignup] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const send = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password.length < 8) return setMsg('La contraseña necesita al menos 8 caracteres.');
+    setBusy(true); setMsg('');
+    const r = await req(signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(signup && owner ? { code } : {}) });
+    setBusy(false);
+    if (r.status === 200) onDone(); else setMsg(r.j.error);
+  };
+  return <div className="auth"><form onSubmit={send}><Logo />
+    <h2>{signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
+    <label>Correo<input type="email" autoComplete="username" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+    <label>Contraseña (mínimo 8)<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    {signup && owner && <label>Código de propietario<input autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+    {msg && <p role="alert" className="warn">{msg}</p>}
+    <button className="gold big" disabled={busy}>{busy ? 'Un momento…' : signup ? 'Registrarme' : 'Entrar'}</button>
+    <button type="button" className="wide" onClick={() => { setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>
+    {signup && <button type="button" className="link" onClick={() => setOwner(!owner)}>{owner ? 'No tengo código' : 'Soy el propietario'}</button>}
+    <p className="mute">Tu cuenta se activa cuando el administrador la aprueba. Si olvidas la contraseña, el administrador te dará una temporal. El administrador puede acceder a los datos que guardes en la nube.</p>
+  </form></div>;
+}
+
+function Blocked({ me, reload }: { me: Me; reload: () => void }) {
+  const u = me.user;
+  const [title, text] = u.state === 'pending' ? ['Solicitud enviada', 'Tu cuenta está pendiente de aprobación.']
+    : u.state === 'expired' ? ['Tu acceso ha caducado', `Caducó el ${day(u.expires)}. El administrador tiene que renovarlo. Tus datos siguen guardados.`]
+    : u.state === 'scheduled' ? ['Acceso programado', `Tu acceso empieza el ${day(u.activated)}.`]
+    : u.state === 'rejected' ? ['Solicitud rechazada', 'El administrador no ha aprobado esta cuenta.']
+    : ['Acceso suspendido', 'El administrador ha suspendido tu acceso.'];
+  const share = `https://wa.me/?text=${encodeURIComponent(`Hola, necesito acceso a DUEL OPTIMIZER. Mi correo es ${u.email}`)}`;
+  return <div className="auth"><div className="box"><Logo /><h2>{title}</h2><p>{text}</p>
+    {me.contact && <p className="notice">{me.contact}</p>}
+    <a className="wide" href={share} target="_blank" rel="noreferrer">Avisar por WhatsApp</a>
+    <button className="gold big" onClick={reload}>Comprobar de nuevo</button>
+    <button className="wide" onClick={logout}>Cerrar sesión</button></div></div>;
+}
+
+export function Gate({ children }: { children: (me: Me, reload: () => void) => React.ReactNode }) {
+  const [me, setMe] = useState<Me | null>(), [offline, setOffline] = useState(false);
+  const load = async () => {
+    const r = await req('api/me');
+    if (r.status === 200) { store.set(r.j); await setUser(r.j.user.id); setOffline(false); return setMe(r.j); }
+    if (r.status === 401) { store.set(null); return setMe(null); }
+    // Sin conexión: solo se entra si el último acceso guardado sigue en vigor.
+    const c = store.get();
+    if (c && c.user.state === 'active' && (!c.user.expires || c.user.expires > Date.now())) { await setUser(c.user.id); return setMe(c); }
+    setOffline(true);
+  };
+  useEffect(() => { load(); const f = () => document.visibilityState === 'visible' && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  if (offline && !me) return <div className="auth"><div className="box"><Logo /><p>No hay conexión con el servidor.</p><button className="gold big" onClick={load}>Reintentar</button></div></div>;
+  if (me === undefined) return <div className="auth"><div className="box"><Logo /></div></div>;
+  if (!me) return <Login onDone={load} />;
+  if (me.user.state !== 'active') return <Blocked me={me} reload={load} />;
+  return <React.Fragment key={me.user.id}>{children(me, load)}</React.Fragment>;
+}

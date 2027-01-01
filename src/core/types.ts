@@ -9,7 +9,7 @@ export interface Card {
   ban: Ban; tcg: boolean;
   sets: { lang: string; code: string; name: string; rarity: string; cm: [string, number][] }[];
 }
-export interface Deck {
+export interface Deck { updated?: number;
   id: string; name: string; updated: number;
   main: number[]; extra: number[]; side: number[];
   roles: Record<number, Role[]>;

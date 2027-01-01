@@ -71,3 +71,10 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - «Analizar → Jugar»: primero (5) o segundo (6), mano al azar y jugada paso a paso.
 - Jugadas resumidas de ygolab.net y nickllages.github.io/angelechy-guide para Angelechy, Mago Oscuro, Maliss, Elfnote, Artmage, Radiant Typhoon y Ojos Azules. No se han comprobado en un simulador de reglas.
 - Solo Angelechy tiene jugada publicada yendo segundo. Otros mazos no tienen guía.
+
+## Cuentas, inicio y administración (01-01-2027)
+
+- Registro con correo; cada cuenta queda pendiente hasta que se aprueba. Acceso con fechas, caducidad, suspensión y bloqueo, todo comprobado en el servidor.
+- Propietario: se crea una sola vez con un código (en el servidor solo está su huella, OWNER_CODE_HASH).
+- Claude IA: solo propietario; necesita el secreto ANTHROPIC_API_KEY en el Worker duel-optimizer.
+- Comunidad: sin construir. El código de la app es público (repositorio); los datos y las funciones del servidor no.

@@ -6,6 +6,10 @@ import * as D from '../core/deck';
 import { relations, GROUPS, type Group } from '../core/relations';
 import { atLeast, draw, monteCarlo } from '../core/prob';
 import { Duel } from './Duel';
+import { Gate } from './Auth';
+import { Home, type Dest } from './Home';
+import { Admin } from './Admin';
+import { req, type Me } from './session';
 import { Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
@@ -35,7 +39,7 @@ function Art({ c }: { c: Card }) {
     : <div className={`art ph ${c.frame.split('_')[0]}`}><span>{displayName(c)}</span></div>;
 }
 
-const ICONS: Record<string, string> = { deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
+const ICONS: Record<string, string> = { home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
 const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
 
 function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck; onAdd: () => void; onInfo: () => void; extra?: React.ReactNode; children?: React.ReactNode }) {
@@ -55,11 +59,11 @@ function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck
   </article>;
 }
 
-function App() {
+function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTab] = useState<'deck' | 'rel' | 'ana' | 'col' | 'more'>('deck');
+  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community'>('home');
   const [ana, setAna] = useState<'play' | 'score' | 'hand' | 'combo' | 'opt'>('play');
   const [col, setCol] = useState<'mine' | 'buy'>('mine');
   const [more, setMore] = useState<'meta' | 'account' | 'set'>('account');
@@ -122,7 +126,15 @@ function App() {
   };
 
   if (!deck) return <p className="center">{status}</p>;
-  const update = (d: Deck) => setDecks((all) => all.map((x) => (x.id === d.id ? d : x)));
+  const update = (d: Deck) => setDecks((all) => all.map((x) => (x.id === d.id ? { ...d, updated: Date.now() } : x)));
+  const go = (d: Dest) => {
+    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin') setTab(d);
+    else if (d === 'meta' || d === 'account') { setTab('more'); setMore(d); }
+    else { setTab('ana'); setAna(d); }
+    window.scrollTo(0, 0);
+  };
+  const read = async () => { await req('api/notifications/read', 'POST', {}); reload(); };
+  const unread = me.notifications.filter((n) => !n.seen).length + me.pending;
   const addCard = (c: Card, zone?: Zone) => {
     const z = zone ?? D.zoneFor(c), e = D.addError(deck, c, z);
     if (e) setMsg(e); else { update(D.add(deck, c, z)); setMsg(`Añadida: ${displayName(c)} (${z})`); }
@@ -131,18 +143,24 @@ function App() {
   const common = { deck, onInfo: setInfo, onAdd: addCard };
 
   return <>
-    <header><h1>DUEL <b>OPTIMIZER</b></h1>
-      <select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
+    <header><button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><h1>DUEL <b>OPTIMIZER</b></h1></button>
+      <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥</button>
+        <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
+        <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
+      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-      <div className="counts">{(['main', 'extra', 'side'] as Zone[]).map((z) => <span key={z}>{z.toUpperCase()} <b>{deck[z].length}</b>/{D.MAX[z]}</span>)}</div>
+      <div className="counts">{(['main', 'extra', 'side'] as Zone[]).map((z) => <span key={z}>{z.toUpperCase()} <b>{deck[z].length}</b>/{D.MAX[z]}</span>)}</div></>}
     </header>
     <main>
       {status && <p className="notice">{status}</p>}
       {msg && <button className="notice" onClick={() => setMsg('')}>{msg} ✕</button>}
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
+      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} />}
+      {tab === 'community' && <section className="panel"><h2>Comunidad</h2><p>Todavía no está construida. Aquí irán los servidores, canales, mensajes y torneos.</p></section>}
+      {tab === 'admin' && me.user.role !== 'user' && <Admin me={me} cards={cat?.cards ?? []} deck={deck} reload={reload} />}
       {tab === 'deck' && <Builder {...common} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
-        create={(d) => { setDecks([d, ...decks]); setCur(d.id); }}
+        create={(d) => { setDecks([{ ...d, updated: Date.now() }, ...decks]); setCur(d.id); }}
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
@@ -156,11 +174,11 @@ function App() {
         {col === 'mine' && <Collection deck={deck} byId={byId} cards={cat?.cards ?? []} onBuy={buy} />}
         {col === 'buy' && <Shopping items={items} setItems={setItems} byId={byId} deck={deck} buy={buy} />}</>}
       {tab === 'more' && <><Tabs items={[['account', 'Cuenta'], ['meta', 'Meta'], ['set', 'Ajustes']]} value={more} onChange={setMore} />
-        {more === 'account' && <Account />}
+        {more === 'account' && <Account me={me} />}
         {more === 'meta' && <Meta byId={byId} />}
         {more === 'set' && <Settings cat={cat} sync={sync} rollback={rollback} />}</>}
     </main>
-    <nav>{([['deck', 'Constructor'], ['rel', 'Relacionadas'], ['ana', 'Analizar'], ['col', 'Colección'], ['more', 'Más']] as const).map(([k, l]) =>
+    <nav>{([['home', 'Inicio'], ['deck', 'Mazo'], ['rel', 'Relacionadas'], ['ana', 'Analizar'], ['col', 'Colección'], ['more', 'Más']] as const).map(([k, l]) =>
       <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon k={k} />{l}</button>)}</nav>
     {info && <div className="modal" onClick={() => setInfo(undefined)}><div className="panel sheet" onClick={(e) => e.stopPropagation()}>
       <div className="hero" style={{ backgroundImage: `url(img/${info.id}.jpg)` }}><Art c={info} /></div>
@@ -359,5 +377,5 @@ function Settings({ cat, sync, rollback }: { cat?: Catalog; sync: () => void; ro
   </>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<Gate>{(me, reload) => <App me={me} reload={reload} />}</Gate>);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

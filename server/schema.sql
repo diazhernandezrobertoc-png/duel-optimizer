@@ -1,5 +1,10 @@
-create table if not exists users (id text primary key, name text unique not null, salt text not null, hash text not null);
+create table if not exists users (id text primary key, name text unique not null, salt text not null, hash text not null, role text not null default 'user', status text not null default 'pending', created integer, activated integer, expires integer, notes text default '');
+create unique index if not exists one_owner on users(role) where role = 'owner';
 create table if not exists sessions (token_hash text primary key, user_id text not null, expires integer not null);
 create table if not exists saves (user_id text primary key, version integer not null, data text not null);
 create table if not exists images (id integer primary key, body blob not null);
 create table if not exists limits (k text primary key, n integer not null);
+create table if not exists events (id integer primary key autoincrement, ts integer not null, actor text, target text, action text, detail text);
+create table if not exists notifications (id integer primary key autoincrement, user_id text not null, ts integer not null, text text not null, seen integer not null default 0);
+create table if not exists news (id integer primary key autoincrement, ts integer not null, title text not null, body text);
+create table if not exists settings (k text primary key, v text);
