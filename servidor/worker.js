@@ -140,8 +140,8 @@ async function removeMember(env, sid, uid) {
   await signal(env, [uid, ...(await roster(env, sid)).members.map((m) => m.user_id)], { t: "server", server: sid });
 }
 async function state(env, me) {
-  const profile = await one(env, "select * from c_profiles where user_id = ?", me.id);
-  if (!profile) return json({ me: me.id, profile: null, canCreate: me.role === "owner", servers: [], dms: [], blocked: [], unread: 0 });
+  const profile2 = await one(env, "select * from c_profiles where user_id = ?", me.id);
+  if (!profile2) return json({ me: me.id, profile: null, canCreate: me.role === "owner", servers: [], dms: [], blocked: [], unread: 0 });
   const mine3 = await many(env, me.role === "owner" ? "select s.* from c_servers s where ? is not null order by s.id" : "select s.* from c_servers s join c_members m on m.server_id = s.id and m.user_id = ? order by s.id", me.id);
   const sids = J(mine3.map((s) => s.id));
   const members = await many(env, `select * from c_members where user_id = ? and server_id ${IN}`, me.id, sids);
@@ -193,7 +193,7 @@ async function state(env, me) {
   return json({
     me: me.id,
     canCreate: me.role === "owner",
-    profile: { username: profile.username, bio: profile.bio, avatar: profile.avatar, dms: profile.dms, presence: !!profile.presence, notify: parse(profile.notify, {}) },
+    profile: { username: profile2.username, bio: profile2.bio, avatar: profile2.avatar, dms: profile2.dms, presence: !!profile2.presence, notify: parse(profile2.notify, {}) },
     servers,
     prefs,
     dms: dms.map((d) => ({ id: "d" + d.id, user: d.user_id, username: d.username, avatar: d.avatar, unread: unread.has("d" + d.id) })),
@@ -314,7 +314,7 @@ async function messageAction(env, me, id, body) {
 }
 async function serverAction(env, me, sid, what, method, body) {
   const ctx = await ctxOf(env, sid, me);
-  const need2 = (p) => {
+  const need3 = (p) => {
     if (!(ctx.perms & p)) fail(403, "No tienes permiso.");
   };
   const changed = async () => signal(env, (await roster(env, sid)).members.map((m) => m.user_id), { t: "server", server: sid });
@@ -331,11 +331,11 @@ async function serverAction(env, me, sid, what, method, body) {
     return json({ ok: true });
   }
   if (what === "audit") {
-    need2(P.AUDIT);
+    need3(P.AUDIT);
     return json({ entries: await many(env, "select a.ts, p.username as actor, a.action, a.detail from c_audit a left join c_profiles p on p.user_id = a.actor where a.server_id = ? order by a.id desc limit 100", sid) });
   }
   if (what === "reports") {
-    need2(P.REPORTS);
+    need3(P.REPORTS);
     if (method === "POST") {
       await run(env, "update c_reports set status = ? where id = ? and server_id = ?", body.status === "dismissed" ? "dismissed" : "resolved", Number(body.id), sid);
       await audit(env, sid, me.id, "denuncia " + (body.status === "dismissed" ? "descartada" : "resuelta"), body.id);
@@ -344,7 +344,7 @@ async function serverAction(env, me, sid, what, method, body) {
     return json({ reports: await many(env, "select r.id, r.message_id, r.channel, r.text, r.reason, r.ts, a.username as author, b.username as reporter from c_reports r left join c_profiles a on a.user_id = r.author left join c_profiles b on b.user_id = r.reporter where r.server_id = ? and r.status = 'open' order by r.id desc limit 50", sid) });
   }
   if (what === "invites") {
-    need2(P.INVITE);
+    need3(P.INVITE);
     if (method === "POST") {
       if (body.revoke) {
         await run(env, "update c_invites set revoked = 1 where code = ? and server_id = ?", String(body.revoke), sid);
@@ -360,7 +360,7 @@ async function serverAction(env, me, sid, what, method, body) {
   }
   if (method !== "POST") fail(405, "No permitido.");
   if (what === "") {
-    need2(P.SERVER);
+    need3(P.SERVER);
     const s = ctx.server, vis = ["public", "private", "invite"].includes(body.visibility) ? body.visibility : s.visibility;
     for (const f of [body.icon, body.banner]) if (f) await run(env, "update c_files set place = 'public' where id = ? and owner = ? and place = '' and type like 'image/%'", Number(f), me.id);
     await run(
@@ -392,7 +392,7 @@ async function serverAction(env, me, sid, what, method, body) {
     await signal(env, users, { t: "server", server: sid });
     return json({ ok: true });
   } else if (what === "categories") {
-    need2(P.CHANNELS);
+    need3(P.CHANNELS);
     if (body.remove) {
       await run(env, "update c_channels set category_id = null where category_id = ? and server_id = ?", Number(body.id), sid);
       await run(env, "delete from c_categories where id = ? and server_id = ?", Number(body.id), sid);
@@ -400,7 +400,7 @@ async function serverAction(env, me, sid, what, method, body) {
     else if (clean(body.name, 40)) await run(env, "insert into c_categories(server_id, name, pos) values(?,?,?)", sid, clean(body.name, 40), Number(body.pos) || 100);
     await audit(env, sid, me.id, "categor\xEDas", body.name ?? "");
   } else if (what === "channels") {
-    need2(P.CHANNELS);
+    need3(P.CHANNELS);
     let id = Number(body.id) || 0;
     const old = id ? await one(env, "select * from c_channels where id = ? and server_id = ?", id, sid) : null;
     if (id && !old) fail(404, "No existe.");
@@ -435,7 +435,7 @@ async function serverAction(env, me, sid, what, method, body) {
     }
     await audit(env, sid, me.id, body.remove ? "eliminar canal" : old ? "editar canal" : "crear canal", body.name ?? old?.name);
   } else if (what === "roles") {
-    need2(P.ROLES);
+    need3(P.ROLES);
     const old = body.id ? await one(env, "select * from c_roles where id = ? and server_id = ?", Number(body.id), sid) : null;
     if (body.id && !old) fail(404, "No existe.");
     if (old && !ctx.owner && old.pos >= ctx.rank) fail(403, "No puedes modificar un rol igual o superior al tuyo.");
@@ -456,7 +456,7 @@ async function serverAction(env, me, sid, what, method, body) {
   } else if (what === "members") {
     const a = body.action;
     if (a === "add") {
-      need2(P.SERVER);
+      need3(P.SERVER);
       const p = await one(env, "select user_id from c_profiles where lower(username) = lower(?)", clean(body.username, 30));
       if (!p) fail(404, "No hay nadie con ese nombre de usuario.");
       if (await addMember(env, sid, p.user_id)) await notifyAll(env, [{ uid: p.user_id, kind: "invite", text: `Te han a\xF1adido a ${ctx.server.name}.` }], me.id, { server: sid });
@@ -464,7 +464,7 @@ async function serverAction(env, me, sid, what, method, body) {
       return json({ ok: true });
     }
     if (a === "unban") {
-      need2(P.BAN);
+      need3(P.BAN);
       await run(env, "delete from c_bans where server_id = ? and user_id = ?", sid, String(body.user));
       await audit(env, sid, me.id, "quitar veto");
       return json({ ok: true });
@@ -475,22 +475,22 @@ async function serverAction(env, me, sid, what, method, body) {
     if (t.user_id === me.id) fail(403, "No puedes aplic\xE1rtelo a ti.");
     if (!ctx.owner && t.rank >= ctx.rank) fail(403, "Tiene un rango igual o superior al tuyo.");
     if (a === "roles") {
-      need2(P.ROLES);
+      need3(P.ROLES);
       const all = await many(env, "select * from c_roles where server_id = ?", sid);
       const wanted = all.filter((r) => (body.roles ?? []).includes(r.id));
-      const keep = t.roles.filter((r) => !ctx.owner && r.pos >= ctx.rank);
-      if (!ctx.owner && wanted.some((r) => r.pos >= ctx.rank && !keep.some((k) => k.id === r.id))) fail(403, "No puedes asignar un rol igual o superior al tuyo.");
-      const next = [...new Set([...keep, ...wanted].map((r) => r.id))];
+      const keep2 = t.roles.filter((r) => !ctx.owner && r.pos >= ctx.rank);
+      if (!ctx.owner && wanted.some((r) => r.pos >= ctx.rank && !keep2.some((k) => k.id === r.id))) fail(403, "No puedes asignar un rol igual o superior al tuyo.");
+      const next = [...new Set([...keep2, ...wanted].map((r) => r.id))];
       await batch(env, [q(env, "delete from c_member_roles where server_id = ? and user_id = ?", sid, t.user_id), ...next.map((r) => q(env, "insert into c_member_roles(server_id, user_id, role_id) values(?,?,?)", sid, t.user_id, r))]);
     } else if (a === "timeout") {
-      need2(P.TIMEOUT);
+      need3(P.TIMEOUT);
       const mins = Math.min(40320, Math.max(0, Number(body.minutes) || 0));
       await run(env, "update c_members set muted_until = ? where server_id = ? and user_id = ?", mins ? Date.now() + mins * 6e4 : 0, sid, t.user_id);
     } else if (a === "kick") {
-      need2(P.KICK);
+      need3(P.KICK);
       await removeMember(env, sid, t.user_id);
     } else if (a === "ban") {
-      need2(P.BAN);
+      need3(P.BAN);
       await run(env, "insert or replace into c_bans(server_id, user_id, ts, reason) values(?,?,?,?)", sid, t.user_id, Date.now(), clean(body.reason, 200));
       await removeMember(env, sid, t.user_id);
     } else fail(400, "Acci\xF3n desconocida.");
@@ -1039,12 +1039,12 @@ async function product(env, me, b, tools) {
 }
 async function startImport(env, me, b) {
   await trader(env, me);
-  const total = int(b.total, 1, LIMIT.file), hash = /^[0-9a-f]{64}$/.test(b.hash ?? "") ? b.hash : null, rule = ["add", "skip", "replace"].includes(b.rule) ? b.rule : null, now = Date.now(), today2 = Math.floor(now / DAY) * DAY;
+  const total = int(b.total, 1, LIMIT.file), hash = /^[0-9a-f]{64}$/.test(b.hash ?? "") ? b.hash : null, rule = ["add", "skip", "replace"].includes(b.rule) ? b.rule : null, now = Date.now(), today3 = Math.floor(now / DAY) * DAY;
   if (!total) fail2(400, `Cada importaci\xF3n admite hasta ${LIMIT.file} filas.`);
   if (!hash || !rule) fail2(400, "Datos no v\xE1lidos.");
   const old = await one2(env, "select id, created from s_imports where user_id = ? and hash = ? and next > 0 order by id desc limit 1", me.id, hash);
   if (old && b.again !== true) return json3({ repeated: old.created, error: "Ese archivo ya se import\xF3." }, 409);
-  const used = await one2(env, "select coalesce(sum(case when user_id = ? then total else 0 end), 0) as mine, coalesce(sum(total), 0) as everyone from s_imports where created >= ?", me.id, today2);
+  const used = await one2(env, "select coalesce(sum(case when user_id = ? then total else 0 end), 0) as mine, coalesce(sum(total), 0) as everyone from s_imports where created >= ?", me.id, today3);
   if (used.mine + total > LIMIT.day) fail2(429, `Hoy puedes importar ${Math.max(0, LIMIT.day - used.mine)} filas m\xE1s. Sigue ma\xF1ana con el resto.`);
   if (used.everyone + total > LIMIT.all) fail2(429, "Hoy se ha llegado al l\xEDmite de importaci\xF3n de toda la plataforma. Prueba ma\xF1ana.");
   return json3({ id: (await one2(env, "insert into s_imports(user_id, hash, name, rule, publish, total, created, updated) values(?,?,?,?,?,?,?,?) returning id", me.id, hash, clean2(b.name, 100), rule, b.publish ? 1 : 0, total, now, now)).id });
@@ -1266,8 +1266,8 @@ var cardOf = (print) => {
 };
 var infoOf = (c, p) => ({ s: fold([c.name, c.nameEn, p.code, p.setName].join(" ")), name: c.name, nameEn: c.nameEn, code: p.code, setName: p.setName, rarity: p.rarity, lang: p.lang, art: p.art });
 async function seller(env, me) {
-  const [profile, ban, ok] = await Promise.all([one2(env, "select username from c_profiles where user_id = ?", me.id), one2(env, "select reason from m_bans where user_id = ?", me.id), one2(env, "select v from settings where k = ?", "mercado:" + me.id)]);
-  return { username: profile?.username ?? null, banned: ban?.reason ?? null, accepted: !!ok };
+  const [profile2, ban, ok] = await Promise.all([one2(env, "select username from c_profiles where user_id = ?", me.id), one2(env, "select reason from m_bans where user_id = ?", me.id), one2(env, "select v from settings where k = ?", "mercado:" + me.id)]);
+  return { username: profile2?.username ?? null, banned: ban?.reason ?? null, accepted: !!ok };
 }
 async function trader(env, me) {
   const s = await seller(env, me);
@@ -1744,7 +1744,7 @@ async function route2(request, env, me, url, tools) {
 var STATUS = ["verificada", "importada", "sin confirmar", "fusionada", "descartada"];
 async function admin(request, env, me, url, tools) {
   const path = url.pathname.slice("/api/admin/market/".length), post = request.method === "POST", b = post ? parse3((await request.text()).slice(0, 6e4), {}) : {}, reason = clean2(b.reason, 300), now = Date.now();
-  const need2 = () => {
+  const need3 = () => {
     if (!reason) fail2(400, "Escribe el motivo.");
   }, owner = () => {
     if (me.role !== "owner") fail2(403, "Solo el propietario.");
@@ -1773,7 +1773,7 @@ async function admin(request, env, me, url, tools) {
       owner();
       await run2(env, "update m_listings set featured = ? where id = ?", b.on ? 1 : 0, id);
     } else if (b.action === "block") {
-      need2();
+      need3();
       const r = await one2(env, "update m_listings set status = 'blocked', featured = 0, updated = ? where id = ? and status in ('active', 'paused') returning id", now, id);
       if (!r) fail2(409, "Ese anuncio ya no est\xE1 activo.");
       await dropRequests(env, "id = ? and status = 'blocked'", id);
@@ -1788,7 +1788,7 @@ async function admin(request, env, me, url, tools) {
   }
   if (path === "reports") {
     if (!post) return json3({ items: await many2(env, "select r.id, r.listing_id as listing, r.reason, r.ts, r.status, r.result, l.name, l.code, l.status as state, s.username as seller, r.seller as sellerId, p.username as reporter from m_reports r left join m_listings l on l.id = r.listing_id left join c_profiles s on s.user_id = r.seller left join c_profiles p on p.user_id = r.reporter order by r.status = 'open' desc, r.id desc limit 200") });
-    need2();
+    need3();
     const r = await one2(env, "update m_reports set status = 'closed', result = ? where id = ? and status = 'open' and seller <> ? returning reporter", reason, int(b.id, 1, 1e12), me.id);
     if (!r) fail2(409, "Esa denuncia ya est\xE1 cerrada o es sobre ti.");
     await tools.notify(env, r.reporter, `Hemos revisado tu denuncia del Mercado: ${reason}`);
@@ -1800,7 +1800,7 @@ async function admin(request, env, me, url, tools) {
     const u = await one2(env, "select id, name, role from users where id = ?", String(b.user));
     if (!u) fail2(404, "No existe.");
     if (u.id === me.id || u.role === "owner" || u.role === "admin" && me.role !== "owner") fail2(403, "No puedes actuar sobre esta cuenta.");
-    need2();
+    need3();
     if (b.on) {
       await run2(env, "insert into m_bans(user_id, reason, ts, by_user) values(?,?,?,?) on conflict(user_id) do update set reason = excluded.reason", u.id, reason, now, me.id);
       await dropRequests(env, "user_id = ?", u.id);
@@ -1812,7 +1812,7 @@ async function admin(request, env, me, url, tools) {
   if (path === "orders") return json3({ items: (await many2(env, ORDER + " order by o.updated desc limit 200")).map((o) => ({ ...view(o, { id: o.buyer }), chat: void 0, buyer: o.buyerName, seller: o.sellerName })) });
   if ((m = path.match(/^orders\/(\d+)$/)) && post) {
     owner();
-    need2();
+    need3();
     const o = await one2(env, "select * from m_orders where id = ?", Number(m[1]));
     if (!o) fail2(404, "No existe.");
     if (o.buyer === me.id || o.seller === me.id) fail2(403, "Participas en esta operaci\xF3n.");
@@ -1895,7 +1895,7 @@ var setting = async (env, k, d) => Number((await one2(env, "select v from settin
 var JUDGES = "badges b join users u on u.id = b.user_id left join j_judges j on j.user_id = b.user_id where b.kind = 'judge' and b.status = 'verified' and u.status = 'active'";
 var judgeOf = (env, id) => one2(env, `select b.user_id as id, coalesce(j.level, 'verificado') as level, coalesce(j.available, 1) as available from ${JUDGES} and b.user_id = ?`, id);
 var need = async (env, me) => await judgeOf(env, me.id) ?? fail2(403, "Hace falta la modalidad verificada de juez.");
-var step = (env, id, who, kind, text2 = "") => q2(env, "insert into j_steps(ask_id, ts, who, kind, text) values(?,?,?,?,?)", id, Date.now(), who, kind, text2);
+var step = (env, id, who2, kind, text2 = "") => q2(env, "insert into j_steps(ask_id, ts, who, kind, text) values(?,?,?,?,?)", id, Date.now(), who2, kind, text2);
 var call = (env, text2, except, now) => run2(env, `insert into notifications(user_id, ts, text, seen) select b.user_id, ?, ?, 0 from ${JUDGES} and coalesce(j.available, 1) = 1 and b.user_id not in (select value from json_each(?))`, now, text2, JSON.stringify(except));
 var personal = (s) => /[^\s@]+@[^\s@]+\.\w{2,}|(?:\+?\d[\s.-]?){9,}|https?:\/\/|(?:^|\s)@\w{3,}/i.test(s);
 var words = (v, n) => {
@@ -2264,8 +2264,8 @@ async function advance(env, me, e, tools) {
     if (active.length < 4) fail2(409, "Hacen falta al menos 4 participantes.");
     await run2(env, "delete from t_players where event_id = ? and status = 'wait'", e.id);
     if (e.structure === "eliminatoria") {
-      const mix = active.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
-      return go("K", 1, bracket(mix), ", status = 'cut', total = 0", "ronda 1");
+      const mix2 = active.map((p) => [Math.random(), p.id]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+      return go("K", 1, bracket(mix2), ", status = 'cut', total = 0", "ronda 1");
     }
     return go("S", 1, pairSwiss(d.players, []), `, status = 'running', total = ${e.rounds || roundsFor(active.length)}`, "ronda 1");
   }
@@ -2403,14 +2403,221 @@ var tournaments = safe(async (request, env, me, tools) => {
 });
 var forgetPlayer = (id) => [["update t_events set status = 'cancelled', reason = 'El organizador ha cerrado su cuenta.' where user_id = ? and status not in ('finished', 'cancelled')", id], ["update t_events set user_id = '' where user_id = ?", id], ["delete from t_players where user_id = ? and event_id in (select id from t_events where status in ('draft', 'open', 'closed'))", id], ["update t_players set user_id = null, name = 'Cuenta eliminada', deck = null, status = case when status = 'in' then 'dropped' else status end where user_id = ?", id]];
 
+// server/preguntas.js
+var QUIZ = [
+  ["mazo", "\xBFCu\xE1ntas cartas puede tener como m\xE1ximo el Main Deck?", "60", "50", "40"],
+  ["mazo", "\xBFCu\xE1ntas copias de una carta sin restricciones puedes llevar entre Main, Extra y Side Deck?", "3 en total", "3 en cada uno", "4 en total"],
+  ["mazo", "\xBFCu\xE1ntas cartas caben como m\xE1ximo en el Extra Deck?", "15", "10", "20"],
+  ["lista", "Una carta est\xE1 semilimitada. \xBFCu\xE1ntas copias puedes usar?", "2", "1", "3"],
+  ["lista", "Llevas una carta limitada en el Main Deck. \xBFPuedes llevar otra copia en el Side Deck?", "No, se cuentan juntos", "S\xED, el Side Deck va aparte", "S\xED, pero solo entre duelos"],
+  ["side", "\xBFCu\xE1ndo puedes cambiar cartas con el Side Deck en un Match?", "Entre un duelo y el siguiente", "Antes del primer duelo", "En tu Standby Phase"],
+  ["inicio", "\xBFCon cu\xE1ntos LP empieza cada jugador en el formato Avanzado?", "8000", "4000", "10000"],
+  ["victoria", "Tienes que robar y tu Deck est\xE1 vac\xEDo. \xBFQu\xE9 pasa?", "Pierdes el duelo", "Barajas tu Cementerio y sigues", "No robas y el duelo contin\xFAa"],
+  ["victoria", "Los dos jugadores llegan a 0 LP a la vez. \xBFQui\xE9n gana?", "Nadie: es empate", "El jugador del turno", "Quien activ\xF3 el efecto"],
+  ["primerturno", "\xBFQu\xE9 no puede hacer quien juega primero en su primer turno?", "Robar en la Draw Phase y atacar", "Invocar de Modo Especial", "Colocar Trampas"],
+  ["fases", "Si no haces Battle Phase, \xBFpuedes hacer Main Phase 2?", "No, pasas a la End Phase", "S\xED, siempre", "S\xED, si controlas un monstruo"],
+  ["posicion", "Has invocado un monstruo este turno. \xBFPuedes cambiar a mano su posici\xF3n de batalla?", "No, hasta otro turno", "S\xED, en la Main Phase 2", "S\xED, una vez"],
+  ["final", "Acabas tu turno con 9 cartas en la mano. \xBFCu\xE1ntas descartas?", "3", "2", "Ninguna"],
+  ["normal", "\xBFColocar un monstruo boca abajo gasta tu Invocaci\xF3n Normal del turno?", "S\xED", "No", "Solo si es de Nivel 5 o m\xE1s"],
+  ["sacrificio", "\xBFCu\xE1ntos Sacrificios pide la Invocaci\xF3n Normal de un monstruo de Nivel 6?", "1", "2", "Ninguno"],
+  ["sacrificio", "\xBFCu\xE1ntos Sacrificios pide la Invocaci\xF3n Normal de un monstruo de Nivel 8?", "2", "1", "3"],
+  ["volteo", "\xBFPuedes Invocar por Volteo un monstruo el mismo turno en que lo colocaste?", "No", "S\xED", "Solo en la Main Phase 2"],
+  ["especial", "\xBFCu\xE1ntas Invocaciones Especiales permite el juego por turno, si ning\xFAn texto lo limita?", "Las que quieras", "Una", "Dos"],
+  ["ritual", "\xBFD\xF3nde van los Monstruos de Ritual al construir el mazo?", "En el Main Deck", "En el Extra Deck", "En cualquiera de los dos"],
+  ["sincronia", "\xBFQu\xE9 necesita siempre una Invocaci\xF3n por Sincron\xEDa normal?", "Un Cantante y otro monstruo que no lo sea", "Dos monstruos del mismo Nivel", "Una Carta M\xE1gica de Fusi\xF3n"],
+  ["sincronia", "Tienes un Cantante de Nivel 3. \xBFQu\xE9 te falta para un Sincron\xEDa de Nivel 8?", "Un monstruo no Cantante de Nivel 5", "Un monstruo no Cantante de Nivel 8", "Otro Cantante de Nivel 3"],
+  ["xyz", "\xBFQu\xE9 tiene un Monstruo Xyz en lugar de Nivel?", "Rango", "Valor Enlace", "Escala"],
+  ["materialxyz", "\xBFLos Materiales Xyz cuentan como cartas en el Campo?", "No", "S\xED", "Solo los de tu lado"],
+  ["enlace", "\xBFEn qu\xE9 posici\xF3n puede estar un Monstruo de Enlace?", "Solo en Ataque", "En Ataque o Defensa", "Boca abajo en Defensa"],
+  ["enlace", "Quieres un Enlace-3 con un Enlace-2 y otro monstruo. \xBFSe puede, si cumplen los materiales?", "S\xED, el Enlace-2 puede contar como 2", "No, hacen falta tres monstruos", "Solo en la Zona de Monstruos Extra"],
+  ["zonaextra", "\xBFD\xF3nde puedes invocar un Monstruo de Fusi\xF3n desde el Extra Deck?", "En cualquier Zona de Monstruos Principal o en la Extra", "Solo en la Zona de Monstruos Extra", "Solo donde apunte un Enlace"],
+  ["pendulo", "Tus Escalas de P\xE9ndulo son 1 y 8. \xBFQu\xE9 Niveles puedes Invocar por P\xE9ndulo?", "Del 2 al 7", "Del 1 al 8", "Solo 1 y 8"],
+  ["rapido", "\xBFPuedes activar desde la mano una M\xE1gica de Juego R\xE1pido en el turno del rival?", "No, tiene que estar colocada", "S\xED, siempre", "S\xED, en su Battle Phase"],
+  ["rapido", "Colocas una M\xE1gica de Juego R\xE1pido. \xBFPuedes activarla ese mismo turno?", "No", "S\xED", "Solo encadenada"],
+  ["campo", "\xBFCu\xE1ntas Cartas M\xE1gicas de Campo puede haber activas a la vez?", "Una por jugador", "Una en total", "Dos por jugador"],
+  ["trampas", "Colocas una Trampa en tu turno. \xBFCu\xE1ndo es lo m\xE1s pronto que puedes activarla?", "En el turno del rival", "En tu Main Phase 2", "En ese mismo momento"],
+  ["efectos", "\xBFCu\xE1ndo activas un efecto de Ignici\xF3n?", "En tu Main Phase", "En cualquier momento", "Solo en la Battle Phase"],
+  ["cadena", "\xBFEn qu\xE9 orden se resuelve una cadena?", "Del \xFAltimo eslab\xF3n al primero", "Del primero al \xFAltimo", "Primero los del jugador del turno"],
+  ["cadena", "Hay tres eslabones. \xBFCu\xE1l se resuelve antes?", "El eslab\xF3n 3", "El eslab\xF3n 1", "El que elija el jugador del turno"],
+  ["velocidad", "\xBFQu\xE9 puede responder a una Trampa de Contraefecto?", "Otra Trampa de Contraefecto", "Una M\xE1gica de Juego R\xE1pido", "Cualquier efecto R\xE1pido"],
+  ["velocidad", "\xBFQu\xE9 Velocidad de Hechizo tiene una Trampa Normal?", "2", "1", "3"],
+  ["velocidad", "\xBFPuedes encadenar una M\xE1gica Normal a un efecto del rival?", "No, es de Velocidad 1", "S\xED, en tu turno", "S\xED, si la tienes en la mano"],
+  ["nocadena", "\xBFPuedes encadenar algo al pago de un coste?", "No, no es una activaci\xF3n", "S\xED, con Velocidad 2", "S\xED, con una Trampa de Contraefecto"],
+  ["simultaneo", "Se activan a la vez un efecto tuyo y otro del rival en tu turno. \xBFCu\xE1l va primero en la cadena?", "El tuyo", "El del rival", "Se decide a cara o cruz"],
+  ["coste", "Una carta dice que descartes 1 carta para activarla. \xBFCu\xE1ndo la descartas?", "Al activarla", "Al resolverse", "En la End Phase"],
+  ["pasos", "\xBFCu\xE1l es el orden correcto dentro de un ataque?", "Battle Step y despu\xE9s Damage Step", "Damage Step y despu\xE9s Battle Step", "End Step y despu\xE9s Battle Step"],
+  ["damage", "\xBFQu\xE9 puedes activar en el Damage Step?", "Un efecto que cambie directamente el ATK", "Cualquier Trampa Normal", "Una M\xE1gica Normal"],
+  ["bocaabajo", "Atacas a un monstruo boca abajo con efecto de Volteo. \xBFCu\xE1ndo se resuelve ese efecto?", "Despu\xE9s del c\xE1lculo de da\xF1o", "Antes del c\xE1lculo de da\xF1o", "En la End Phase"],
+  ["dano", "Tu monstruo de 1800 ATK ataca a otro en Ataque con 1500. \xBFCu\xE1nto da\xF1o recibe el rival?", "300", "1800", "1500"],
+  ["dano", "Atacas con 1500 ATK a un monstruo con 2000 DEF en Defensa. \xBFQu\xE9 pasa?", "Pierdes 500 LP y no se destruye nada", "Tu monstruo se destruye", "No pasa nada"],
+  ["dano", "Chocan dos monstruos en Ataque con 2000 ATK cada uno. \xBFQu\xE9 pasa?", "Se destruyen los dos sin da\xF1o", "No se destruye ninguno", "Se destruye el atacado"],
+  ["directo", "El rival no tiene monstruos y le atacas con 2400 ATK. \xBFCu\xE1ntos LP pierde?", "2400", "1200", "Ninguno"],
+  ["cero", "Chocan en Ataque dos monstruos con 0 ATK. \xBFQu\xE9 pasa?", "Ninguno se destruye", "Se destruyen los dos", "Se destruye el atacante"],
+  ["publica", "El rival te pregunta cu\xE1ntas cartas tienes en la mano. \xBFQu\xE9 haces?", "Decirle la verdad", "Puedes no responder", "Puedes decir cualquier n\xFAmero"],
+  ["fichas", "\xBFPuedes usar una Ficha como Material Xyz?", "No", "S\xED", "Solo si tiene Nivel 4"],
+  ["texto", "El texto de una carta contradice una regla b\xE1sica. \xBFQu\xE9 vale?", "El texto de la carta", "La regla b\xE1sica", "Lo que decida el rival"],
+  ["destruir", "Sacrificas un monstruo. \xBFSe considera destruido?", "No", "S\xED", "Solo si va al Cementerio"],
+  ["rondas", "Torneo suizo de nivel 1 con 20 jugadores. \xBFCu\xE1ntas rondas indica Konami?", "5", "4", "6"],
+  ["desempate", "\xBFCu\xE1ntos puntos da ganar un Match en suizo?", "3", "1", "2"],
+  ["errata", "Tu carta impresa tiene un texto antiguo. \xBFCon cu\xE1l se juega?", "Con el m\xE1s reciente", "Con el impreso", "Con el que prefieras"],
+  ["ocg", "\xBFPuedes jugar una carta del OCG en un torneo TCG?", "No", "S\xED, con traducci\xF3n", "S\xED, si existe en el TCG"]
+];
+
+// server/retos.js
+var DAY4 = 864e5;
+var TRIES = 8;
+var today2 = (now = Date.now()) => Math.floor(now / DAY4);
+var START = 20819;
+var levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + xp / 12.5)) / 2);
+var need2 = (n) => 50 * n * (n - 1);
+var pick = (n) => {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0] % n;
+};
+var mix = (l) => {
+  const o = [...l];
+  for (let i = o.length - 1; i > 0; i--) {
+    const j = pick(i + 1);
+    [o[i], o[j]] = [o[j], o[i]];
+  }
+  return o;
+};
+var who = (c) => `(?1 is null or ${c} = ?1)`;
+var FEATS = [
+  ["mazo", `select s.user_id from saves s where ${who("s.user_id")} and json_valid(s.data) and exists(select 1 from json_each(s.data, '$.decks') d where json_array_length(d.value, '$.main') >= 40)`],
+  ["coleccion50", `select user_id from m_collection where ${who("user_id")} and user_id not like '%#t' group by user_id having sum(qty) >= 50`],
+  ["starlight", `select distinct user_id from m_collection where ${who("user_id")} and user_id not like '%#t' and qty > 0 and json_extract(info, '$.rarity') = 'Starlight Rare'`],
+  ["cuarto", `select distinct user_id from m_collection where ${who("user_id")} and user_id not like '%#t' and qty > 0 and json_extract(info, '$.rarity') = 'Quarter Century Secret Rare'`],
+  ["carta1", `select distinct user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1`],
+  ["ojo", `select distinct user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1 and tries <= 3`],
+  ["enciclopedia", `select user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1 group by user_id having count(*) >= 30`],
+  ["pleno", `select distinct user_id from g_plays where ${who("user_id")} and game = 'quiz' and done = 1 and won = 3`],
+  ["cadenas", `select user_id from g_plays where ${who("user_id")} and game = 'quiz' group by user_id having sum(won) >= 50`],
+  ["dias7", `select user_id from g_plays where ${who("user_id")} and done = 1 group by user_id having count(distinct day) >= 7`],
+  ["dias30", `select user_id from g_plays where ${who("user_id")} and done = 1 group by user_id having count(distinct day) >= 30`],
+  ["dias100", `select user_id from g_plays where ${who("user_id")} and done = 1 group by user_id having count(distinct day) >= 100`],
+  ["torneo1", `select user_id from g_xp where ${who("user_id")} and k = 'torneo'`],
+  ["top", `select user_id from g_xp where ${who("user_id")} and k = 'top'`],
+  ["campeon", `select user_id from g_xp where ${who("user_id")} and k = 'campeon'`],
+  ["invicto", `select t.user_id from g_xp x join t_players t on t.user_id = x.user_id and t.event_id = cast(x.ref as integer) join t_events e on e.id = t.event_id where ${who("x.user_id")} and x.k = 'torneo' and e.total >= 3 and not exists(select 1 from t_matches m where m.event_id = e.id and m.phase = 'S' and m.b is not null and t.id in (m.a, m.b) and case when m.a = t.id then m.sa <= m.sb else m.sb <= m.sa end) and exists(select 1 from t_matches m where m.event_id = e.id and m.phase = 'S' and m.b is not null and t.id in (m.a, m.b))`],
+  ["mazopublico", `select distinct user_id from p_posts where ${who("user_id")} and kind = 'deck' and status = 'on'`],
+  ["culto", `select distinct user_id from p_posts where ${who("user_id")} and kind = 'deck' and status = 'on' and likes >= 10`],
+  ["trato1", `select user_id from g_xp where ${who("user_id")} and k = 'trato'`],
+  ["trato10", `select user_id from g_xp where ${who("user_id")} and k = 'trato' group by user_id having count(*) >= 10`],
+  ["juez1", `select distinct judge from j_asks where ${who("judge")} and judge is not null and status = 'answered'`],
+  ["juez10", `select judge from j_asks where ${who("judge")} and judge is not null and useful = 1 group by judge having count(*) >= 10`]
+];
+var NAMES = { mazo: "Primer mazo", coleccion50: "Carpeta llena", starlight: "Cazador de Starlight", cuarto: "Cuarto de siglo", carta1: "Primera identidad", ojo: "Ojo de \xE1guila", enciclopedia: "Enciclopedia viviente", pleno: "Sin fisuras", cadenas: "Maestro de cadenas", dias7: "Siete d\xEDas de duelo", dias30: "Un mes de duelo", dias100: "Cien d\xEDas de duelo", torneo1: "Primera mesa", top: "Mesa de finalistas", campeon: "Campe\xF3n", invicto: "Invicto en suizo", mazopublico: "Mazo a la vista", culto: "Mazo de culto", trato1: "Primer trato", trato10: "De confianza", juez1: "Primer veredicto", juez10: "Voz de la mesa" };
+var SOURCES = [
+  // Torneos terminados con al menos 4 cuentas de verdad; los jugó hasta el final.
+  ...[["torneo", 100, ""], ["top", 50, "and t.rank <= 4"], ["campeon", 50, "and t.rank = 1"]].map(([k, pts, w]) => `insert or ignore into g_xp(user_id, k, ref, pts, day) select t.user_id, '${k}', t.event_id, ${pts}, cast(e.updated / ${DAY4} as integer) from t_players t join t_events e on e.id = t.event_id where ${who("t.user_id")} and e.status = 'finished' and t.user_id is not null and t.user_id <> e.user_id and t.status = 'in' and t.rank is not null ${w} and (select count(*) from t_players z where z.event_id = e.id and z.user_id is not null and z.status = 'in') >= 4`),
+  // Un mazo publicado al día.
+  `insert or ignore into g_xp(user_id, k, ref, pts, day) select user_id, 'mazo', cast(created / ${DAY4} as integer), 20, cast(created / ${DAY4} as integer) from p_posts where ${who("user_id")} and kind = 'deck' and status = 'on' group by user_id, cast(created / ${DAY4} as integer)`,
+  // Me gusta en mazos: 5 por cada persona distinta, una sola vez por persona.
+  `insert or ignore into g_xp(user_id, k, ref, pts, day) select p.user_id, 'gusta', m.user_id, 5, cast(min(m.ts) / ${DAY4} as integer) from p_marks m join p_posts p on p.id = m.post_id where ${who("p.user_id")} and m.kind = 'like' and p.kind = 'deck' and p.status = 'on' and m.user_id <> p.user_id group by p.user_id, m.user_id`,
+  // Tratos completados: uno por persona y mes, para que dos amigos no suban comprándose la misma carta.
+  ...["buyer", "seller"].map((me) => {
+    const other = me === "buyer" ? "seller" : "buyer";
+    return `insert or ignore into g_xp(user_id, k, ref, pts, day) select ${me}, 'trato', ${other} || ':' || strftime('%Y%m', updated / 1000, 'unixepoch'), 20, cast(min(updated) / ${DAY4} as integer) from m_orders where ${who(me)} and status = 'completed' and buyer <> '' and seller <> '' group by ${me}, ${other}, strftime('%Y%m', updated / 1000, 'unixepoch')`;
+  }),
+  `insert or ignore into g_xp(user_id, k, ref, pts, day) select judge, 'juez', id, 30, cast(answered / ${DAY4} as integer) from j_asks where ${who("judge")} and judge is not null and status = 'answered' and useful = 1`
+];
+async function collect(env, id = null, now = Date.now()) {
+  await env.DB.batch(SOURCES.map((s) => env.DB.prepare(s).bind(id)));
+  const r = await env.DB.batch(FEATS.map(([k, s]) => env.DB.prepare(`insert or ignore into g_feats(user_id, k, ts) select distinct *, '${k}', ?2 from (${s}) where true returning user_id, k`).bind(id, now))), fresh = r.flatMap((x) => x.results);
+  if (fresh.length) await env.DB.prepare("insert into notifications(user_id, ts, text, seen) select json_extract(value, '$[0]'), ?, 'Nuevo logro: \xAB' || json_extract(value, '$[1]') || '\xBB.', 0 from json_each(?)").bind(now, JSON.stringify(fresh.map((x) => [x.user_id, NAMES[x.k]]))).run();
+  return fresh.filter((x) => x.user_id === id).map((x) => x.k);
+}
+async function dayOf(env, day) {
+  const get2 = () => one2(env, "select * from g_days where day = ?", day);
+  let d = await get2();
+  if (!d) {
+    const r = await fetch(env.SRC_BASE + "/data/retos.json", { cf: { cacheEverything: true, cacheTtl: 3600 } });
+    if (!r.ok) fail2(502, "El reto de hoy no est\xE1 listo. Prueba en un momento.");
+    const pool = await r.json();
+    const past = await many2(env, "select card, quiz from g_days where day > ?", day - 400), used = new Set(past.map((x) => JSON.parse(x.card)[0])), free = pool.filter((c) => !used.has(c[0])), from = free.length ? free : pool, recent = new Set(past.slice(-14).flatMap((x) => JSON.parse(x.quiz).map((y) => y[0])));
+    const qs = [];
+    for (const i of [...mix(QUIZ.map((_, i2) => i2).filter((i2) => !recent.has(i2))), ...mix(QUIZ.map((_, i2) => i2))]) if (qs.length < 3 && !qs.some((x) => x === i || QUIZ[x][0] === QUIZ[i][0])) qs.push(i);
+    await run2(env, "insert or ignore into g_days(day, card, quiz) values(?,?,?)", day, JSON.stringify(from[pick(from.length)]), JSON.stringify(qs.map((i) => [i, mix([0, 1, 2])])));
+    d = await get2();
+  }
+  return { card: JSON.parse(d.card), quiz: JSON.parse(d.quiz) };
+}
+var play = async (env, id, day, game) => {
+  const p = await one2(env, "select * from g_plays where user_id = ? and day = ? and game = ?", id, day, game);
+  return { tries: p?.tries ?? 0, state: parse3(p?.state, []), done: !!p?.done, won: p?.won ?? 0 };
+};
+var keep = async (env, id, day, game, before, state2, done, won2) => !!await one2(env, "insert into g_plays(user_id, day, game, tries, state, done, won) values(?1,?2,?3,?4 + 1,?5,?6,?7) on conflict(user_id, day, game) do update set tries = tries + 1, state = excluded.state, done = excluded.done, won = excluded.won where g_plays.tries = ?4 and g_plays.done = 0 returning tries", id, day, game, before, JSON.stringify(state2), done ? 1 : 0, won2);
+var gain = (env, id, k, ref, pts, day) => run2(env, "insert or ignore into g_xp(user_id, k, ref, pts, day) values(?,?,?,?,?)", id, k, String(ref), pts, day);
+var shown = (c) => ({ id: c[0], name: c[1] });
+var cardView = (d, p) => ({ tries: p.tries, max: TRIES, rows: p.state, done: p.done, won: !!p.won, hint: p.tries >= 4 || p.done ? [...d.card[1]][0] : null, words: p.tries >= 6 || p.done ? d.card[1].split(/\s+/).length : null, answer: p.done ? shown(d.card) : null });
+var quizView = (d, p) => ({ done: p.done, won: p.won, questions: d.quiz.map(([i, order], k) => {
+  const a = p.state[k];
+  return k > p.state.length ? null : { q: QUIZ[i][1], options: order.map((o) => QUIZ[i][2 + o]), picked: a ?? null, right: a === void 0 ? null : order.indexOf(0), rule: a === void 0 ? null : QUIZ[i][0] };
+}).filter(Boolean), total: 3 });
+async function profile(env, id) {
+  const u = await one2(env, "select xp, hidden, pins from g_users where user_id = ?", id), xp = u?.xp ?? 0, l = levelOf(xp);
+  return { xp, level: l, from: need2(l), to: need2(l + 1), hidden: !!u?.hidden, feats: await many2(env, "select k, ts from g_feats where user_id = ? order by ts desc", id), days: (await one2(env, "select count(distinct day) as n from g_plays where user_id = ? and done = 1", id)).n };
+}
+var games = safe(async (request, env, me, tools) => {
+  const url = new URL(request.url), path = url.pathname.slice("/api/g/".length), post = request.method === "POST", b = post ? parse3((await request.text()).slice(0, 4e3), {}) : {}, now = Date.now(), day = today2(now);
+  let m;
+  if (path === "home" && !post) {
+    const [fresh, d, c, z] = [await collect(env, me.id, now), await dayOf(env, day), await play(env, me.id, day, "card"), await play(env, me.id, day, "quiz")], s = await one2(env, "select count(*) as n, coalesce(sum(won), 0) as won from g_plays where day = ? and game = 'card' and done = 1", day), y = await one2(env, "select card from g_days where day = ?", day - 1);
+    return json3({ number: day - START + 1, next: (day + 1) * DAY4, card: cardView(d, c), quiz: quizView(d, z), me: await profile(env, me.id), fresh, stats: s, yesterday: y ? shown(JSON.parse(y.card)) : null });
+  }
+  if (path === "card" && post) {
+    const d = await dayOf(env, day), p = await play(env, me.id, day, "card"), c = d.card, x = b.card ?? {}, text2 = (v) => clean2(v, 30), num = (v) => Number.isInteger(v) && v >= -1 && v < 1e5 ? v : -1;
+    if (b.day !== void 0 && b.day !== day - START + 1) fail2(409, "Ya hay un reto nuevo. Actualiza.");
+    if (p.done) fail2(409, "Ya has terminado el reto de hoy.");
+    if (b.n !== p.tries) fail2(409, "Ese intento ya est\xE1 contado. Actualiza.");
+    const id = int(x.id, 1, 9e8);
+    if (!id) fail2(400, "Elige una carta.");
+    if (p.state.some((r) => r.id === id)) fail2(409, "Esa carta ya la has probado.");
+    const cmp = (v, t) => v === t ? "=" : v < t ? "+" : "-", arch = (Array.isArray(x.arch) ? x.arch : []).slice(0, 12).map(String), ok = id === c[0], mine3 = { id, name: clean2(x.name, 80), frame: [text2(x.frame), text2(x.frame) === c[2] ? "=" : "x"], attr: [text2(x.attr), text2(x.attr) === c[3] ? "=" : "x"], race: [text2(x.race), text2(x.race) === c[4] ? "=" : "x"], level: [num(x.level), cmp(num(x.level), c[5])], atk: [num(x.atk), cmp(num(x.atk), c[6])], def: [num(x.def), cmp(num(x.def), c[7])], arch: ok || arch.some((a) => c[8].includes(a)) ? "=" : "x", ok };
+    const n = p.tries + 1, done = ok || n >= TRIES, state2 = [...p.state, mine3];
+    if (!await keep(env, me.id, day, "card", p.tries, state2, done, ok ? 1 : 0)) fail2(409, "Ese intento ya est\xE1 contado. Actualiza.");
+    if (done) await gain(env, me.id, "carta", day, ok ? 65 - 5 * n : 10, day);
+    return json3({ card: cardView(d, { tries: n, state: state2, done, won: ok ? 1 : 0 }), gained: done ? ok ? 65 - 5 * n : 10 : 0 });
+  }
+  if (path === "quiz" && post) {
+    const d = await dayOf(env, day), p = await play(env, me.id, day, "quiz"), k = p.state.length, o = int(b.option, 0, 2);
+    if (b.day !== void 0 && b.day !== day - START + 1) fail2(409, "Ya hay un reto nuevo. Actualiza.");
+    if (p.done) fail2(409, "Ya has terminado el duelo de reglas de hoy.");
+    if (o === null || b.n !== k) fail2(409, "Esa pregunta ya est\xE1 respondida. Actualiza.");
+    const right = d.quiz[k][1][o] === 0, state2 = [...p.state, o], won2 = p.won + (right ? 1 : 0), done = state2.length === 3;
+    if (!await keep(env, me.id, day, "quiz", p.tries, state2, done, won2)) fail2(409, "Esa respuesta ya est\xE1 contada. Actualiza.");
+    if (right) await gain(env, me.id, "regla", `${day}:${k}`, 15, day);
+    return json3({ quiz: quizView(d, { state: state2, done, won: won2 }), right, gained: right ? 15 : 0 });
+  }
+  if (path === "ranking" && !post) {
+    const month = url.searchParams.get("k") !== "all", t = new Date(now), first = Math.floor(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / DAY4), ok = "join users u on u.id = x.user_id join c_profiles p on p.user_id = x.user_id left join g_users g on g.user_id = x.user_id where u.status = 'active' and coalesce(g.hidden, 0) = 0";
+    const list = await many2(env, month ? `select x.user_id as id, p.username, p.avatar, g.xp, sum(x.pts) as pts from g_xp x ${ok} and x.day >= ? group by x.user_id order by pts desc, p.username limit 50` : `select x.user_id as id, p.username, p.avatar, x.xp, x.xp as pts from g_users x ${ok} and x.xp > ? order by x.xp desc, p.username limit 50`, month ? first : 0);
+    return json3({ list: list.map(({ id, xp, ...r }, i) => ({ ...r, rank: i + 1, level: levelOf(xp), mine: id === me.id })), since: first * DAY4 });
+  }
+  if (path === "hidden" && post) {
+    await run2(env, "insert into g_users(user_id, hidden) values(?,?) on conflict(user_id) do update set hidden = excluded.hidden", me.id, b.on ? 1 : 0);
+    return json3({ ok: true });
+  }
+  if ((m = path.match(/^user\/(.{1,60})$/)) && !post) {
+    const u = await one2(env, "select p.user_id, p.username, p.avatar, p.bio, coalesce(g.hidden, 0) as hidden, (select group_concat(kind) from badges b where b.user_id = p.user_id and b.status = 'verified') as marks from c_profiles p join users u on u.id = p.user_id left join g_users g on g.user_id = p.user_id where lower(p.username) = lower(?) and u.status = 'active'", decodeURIComponent(m[1]));
+    if (!u || u.hidden && u.user_id !== me.id) fail2(404, "Este duelista no muestra su progreso.");
+    const { hidden, ...x } = await profile(env, u.user_id);
+    return json3({ username: u.username, avatar: u.avatar, bio: u.bio, marks: u.marks, ...x });
+  }
+  fail2(404, "No existe.");
+});
+var forgetGames = (id) => [...["g_plays", "g_xp", "g_users", "g_feats"].map((t) => [`delete from ${t} where user_id = ?`, id]), ["delete from g_xp where k = 'gusta' and ref = ?", id], ["delete from g_xp where k = 'trato' and substr(ref, 1, 64) = ?", id]];
+
 // server/muro.js
 var HOUR3 = 36e5;
 var staff = (me) => me.role === "owner" || me.role === "admin";
 var STYLES = ["", "competitivo", "casual"];
 var OPEN2 = "x.status = 'on' and u.status = 'active' and not exists(select 1 from c_blocks k where (k.user_id = x.user_id and k.blocked = ?1) or (k.user_id = ?1 and k.blocked = x.user_id))";
-var COLS = "x.id, x.kind, x.text, x.deck, x.deck_name as deckName, x.style, x.tags, x.image, x.repost, x.likes, x.comments, x.reposts, x.favs, x.created, x.edited, x.user_id = ?1 as mine, p.username, p.avatar, (select group_concat(kind) from badges b where b.user_id = x.user_id and b.status = 'verified') as marks, exists(select 1 from p_marks k where k.post_id = x.id and k.user_id = ?1 and k.kind = 'like') as liked, exists(select 1 from p_marks k where k.post_id = x.id and k.user_id = ?1 and k.kind = 'fav') as faved, exists(select 1 from p_posts r where r.repost = x.id and r.user_id = ?1) as shared";
+var COLS = "x.id, x.kind, x.text, x.deck, x.deck_name as deckName, x.style, x.tags, x.image, x.repost, x.likes, x.comments, x.reposts, x.favs, x.created, x.edited, x.user_id = ?1 as mine, (select xp from g_users g where g.user_id = x.user_id and g.hidden = 0) as xp, p.username, p.avatar, (select group_concat(kind) from badges b where b.user_id = x.user_id and b.status = 'verified') as marks, exists(select 1 from p_marks k where k.post_id = x.id and k.user_id = ?1 and k.kind = 'like') as liked, exists(select 1 from p_marks k where k.post_id = x.id and k.user_id = ?1 and k.kind = 'fav') as faved, exists(select 1 from p_posts r where r.repost = x.id and r.user_id = ?1) as shared";
 var FROM2 = "from p_posts x join users u on u.id = x.user_id join c_profiles p on p.user_id = x.user_id";
-var row = (r) => ({ ...r, mine: !!r.mine, liked: !!r.liked, faved: !!r.faved, shared: !!r.shared, deck: parse3(r.deck, null), tags: r.tags ? r.tags.split("|").filter(Boolean) : [] });
+var row = ({ xp, ...r }) => ({ ...r, level: xp == null ? null : levelOf(xp), mine: !!r.mine, liked: !!r.liked, faved: !!r.faved, shared: !!r.shared, deck: parse3(r.deck, null), tags: r.tags ? r.tags.split("|").filter(Boolean) : [] });
 var read2 = (env, me, id) => one2(env, `select ${COLS} ${FROM2} where x.id = ?2 and ${OPEN2}`, me.id, id);
 async function withSource(env, me, list) {
   const ids2 = [...new Set(list.map((x) => x.repost).filter(Boolean))];
@@ -2587,7 +2794,7 @@ var wall = safe(async (request, env, me, tools) => {
 });
 
 // server/mantenimiento.js
-var DAY4 = 864e5;
+var DAY5 = 864e5;
 var KEEP = 14;
 var CHUNK = 1500;
 var json4 = (d, s = 200, h = {}) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store", ...h } });
@@ -2619,7 +2826,7 @@ async function backup(env, now = Date.now()) {
     bytes += body.length;
     put.push(env.IMG.prepare("insert or replace into copias(day, tbl, part, rows, sha, body) values(?,?,?,?,?,?)").bind(day, plan[i].t, plan[i].part, r.length, hex(await crypto.subtle.digest("SHA-256", body)), body.buffer));
   }
-  await env.IMG.batch([env.IMG.prepare("delete from copias where day = ? or day < ?").bind(day, new Date(now - KEEP * DAY4).toISOString().slice(0, 10)), ...put]);
+  await env.IMG.batch([env.IMG.prepare("delete from copias where day = ? or day < ?").bind(day, new Date(now - KEEP * DAY5).toISOString().slice(0, 10)), ...put]);
   const check2 = await verify(env, day);
   if (check2.rows !== rows || check2.bad.length) throw new Error(`la copia no cuadra: ${check2.rows} de ${rows} filas`);
   return { day, tables: tables2.length, rows, bytes };
@@ -2641,8 +2848,8 @@ async function verify(env, day) {
   return { rows, parts: list.length, bad };
 }
 async function tidy(env, now = Date.now()) {
-  const d = Math.floor(now / DAY4), q3 = (sql, ...a) => env.DB.prepare(sql).bind(...a);
-  await env.DB.batch([q3("delete from sessions where expires <= ?", now), q3("delete from limits where cast(substr(k, -5) as integer) between 1 and ?", d - 2), q3("delete from notifications where ts < ?", now - 180 * DAY4), q3("delete from c_notifs where ts < ?", now - 180 * DAY4), q3("delete from events where ts < ?", now - 730 * DAY4), q3("delete from errors where last < ?", now - 60 * DAY4), q3("delete from s_views where day < ?", d - 400), q3("delete from c_files where place = '' and ts < ?", now - 7 * DAY4), q3("delete from j_steps where ask_id in (select id from j_asks where status in ('cancelled', 'removed') and updated < ?)", now - 90 * DAY4), q3("delete from j_asks where status in ('cancelled', 'removed') and updated < ?", now - 90 * DAY4)]);
+  const d = Math.floor(now / DAY5), q3 = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+  await env.DB.batch([q3("delete from sessions where expires <= ?", now), q3("delete from limits where cast(substr(k, -5) as integer) between 1 and ?", d - 2), q3("delete from notifications where ts < ?", now - 180 * DAY5), q3("delete from c_notifs where ts < ?", now - 180 * DAY5), q3("delete from events where ts < ?", now - 730 * DAY5), q3("delete from errors where last < ?", now - 60 * DAY5), q3("delete from s_views where day < ?", d - 400), q3("delete from c_files where place = '' and ts < ?", now - 7 * DAY5), q3("delete from j_steps where ask_id in (select id from j_asks where status in ('cancelled', 'removed') and updated < ?)", now - 90 * DAY5), q3("delete from j_asks where status in ('cancelled', 'removed') and updated < ?", now - 90 * DAY5)]);
 }
 async function daily(env, tools, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10), s = await read3(env, "copias:estado") ?? {};
@@ -2690,12 +2897,12 @@ async function statusAdmin(request, env, me, tools, online2) {
     } else if (b.action === "seen") await env.DB.prepare("update errors set seen = 1").run();
     else return json4({ error: "Acci\xF3n desconocida." }, 400);
   }
-  const now = Date.now(), d = now - DAY4, counts = await one3(env, "select (select count(*) from users) as users, (select count(distinct user_id) from sessions where expires > ?) as sessions, (select count(*) from c_messages where ts > ?) as messages, (select count(*) from p_posts where created > ?) as posts, (select count(*) from m_orders where created > ?) as orders, (select count(*) from j_asks where status = 'open') as asks, (select coalesce(sum(size), 0) from c_files) as files", now, d, d, d);
+  const now = Date.now(), d = now - DAY5, counts = await one3(env, "select (select count(*) from users) as users, (select count(distinct user_id) from sessions where expires > ?) as sessions, (select count(*) from c_messages where ts > ?) as messages, (select count(*) from p_posts where created > ?) as posts, (select count(*) from m_orders where created > ?) as orders, (select count(*) from j_asks where status = 'open') as asks, (select coalesce(sum(size), 0) from c_files) as files", now, d, d, d);
   const copies = await many3(env.IMG, "select day, count(distinct tbl) as tables, sum(rows) as rows, sum(length(body)) as bytes from copias group by day order by day desc"), size = async (x) => (await x.prepare("select 1").all()).meta?.size_after ?? null;
   return json4({ now, counts, online: online2, backup: await read3(env, "copias:estado"), copies, errors: await many3(env.DB, "select place, msg, n, first, last, seen from errors order by last desc limit 40"), size: { main: await size(env.DB).catch(() => null), images: await size(env.IMG).catch(() => null) } });
 }
 async function personal2(env, me) {
-  const id = me.id, T = { perfil: ["select username, bio, dms, presence from c_profiles where user_id = ?", id], modalidades: ["select kind, status, about, created, decided, reason from badges where user_id = ?", id], avisos: ["select ts, text, seen from notifications where user_id = ?", id], sesiones: ["select expires from sessions where user_id = ?", id], coleccion_e_inventario: ["select print_id, edition, condition, qty, cost, notes, info, created from m_collection where user_id in (?, ?)", id, id + "#t"], anuncios: ["select id, name, code, rarity, condition, price, qty, held, status, comment, created from m_listings where user_id = ?", id], operaciones: ["select id, case when buyer = ?1 then 'compra' else 'venta' end as tipo, kind, qty, price, status, info, created, updated from m_orders where buyer = ?1 or seller = ?1", id], carrito: ["select listing_id, qty, seen, added from m_cart where user_id = ?", id], tienda: ["select * from s_shops where user_id = ?", id], eventos_de_tienda: ["select title, starts, place, text, url, status from s_events where user_id = ?", id], importaciones: ["select name, rule, total, ok, failed, created from s_imports where user_id = ?", id], consultas_a_jueces: ["select id, kind, data, question, status, verdict, explain, bases, created, answered from j_asks where user_id = ?", id], respuestas_como_juez: ["select id, verdict, explain, answered from j_asks where judge = ?", id], torneos: ["select e.title, e.starts, t.status, t.rank, t.deck from t_players t join t_events e on e.id = t.event_id where t.user_id = ?", id], torneos_organizados: ["select title, place, starts, status from t_events where user_id = ?", id], publicaciones: ["select id, kind, text, deck_name, deck, tags, status, created, edited from p_posts where user_id = ?", id], comentarios: ["select post_id, text, created from p_comments where user_id = ?", id], me_gusta_y_favoritos: ["select post_id, kind, ts from p_marks where user_id = ?", id], comunidades: ["select s.name, m.joined from c_members m join c_servers s on s.id = m.server_id where m.user_id = ?", id], mensajes: ["select channel, text, ts, edited from c_messages where author = ? and deleted = 0", id], archivos: ["select name, type, size, ts from c_files where owner = ?", id], bloqueos: ["select count(*) as personas_bloqueadas from c_blocks where user_id = ?", id] };
+  const id = me.id, T = { perfil: ["select username, bio, dms, presence from c_profiles where user_id = ?", id], modalidades: ["select kind, status, about, created, decided, reason from badges where user_id = ?", id], avisos: ["select ts, text, seen from notifications where user_id = ?", id], sesiones: ["select expires from sessions where user_id = ?", id], coleccion_e_inventario: ["select print_id, edition, condition, qty, cost, notes, info, created from m_collection where user_id in (?, ?)", id, id + "#t"], anuncios: ["select id, name, code, rarity, condition, price, qty, held, status, comment, created from m_listings where user_id = ?", id], operaciones: ["select id, case when buyer = ?1 then 'compra' else 'venta' end as tipo, kind, qty, price, status, info, created, updated from m_orders where buyer = ?1 or seller = ?1", id], carrito: ["select listing_id, qty, seen, added from m_cart where user_id = ?", id], tienda: ["select * from s_shops where user_id = ?", id], eventos_de_tienda: ["select title, starts, place, text, url, status from s_events where user_id = ?", id], importaciones: ["select name, rule, total, ok, failed, created from s_imports where user_id = ?", id], consultas_a_jueces: ["select id, kind, data, question, status, verdict, explain, bases, created, answered from j_asks where user_id = ?", id], respuestas_como_juez: ["select id, verdict, explain, answered from j_asks where judge = ?", id], torneos: ["select e.title, e.starts, t.status, t.rank, t.deck from t_players t join t_events e on e.id = t.event_id where t.user_id = ?", id], torneos_organizados: ["select title, place, starts, status from t_events where user_id = ?", id], publicaciones: ["select id, kind, text, deck_name, deck, tags, status, created, edited from p_posts where user_id = ?", id], comentarios: ["select post_id, text, created from p_comments where user_id = ?", id], me_gusta_y_favoritos: ["select post_id, kind, ts from p_marks where user_id = ?", id], retos: ["select day, game, tries, done, won from g_plays where user_id = ?", id], experiencia: ["select k, pts, day from g_xp where user_id = ?", id], logros: ["select k, ts from g_feats where user_id = ?", id], comunidades: ["select s.name, m.joined from c_members m join c_servers s on s.id = m.server_id where m.user_id = ?", id], mensajes: ["select channel, text, ts, edited from c_messages where author = ? and deleted = 0", id], archivos: ["select name, type, size, ts from c_files where owner = ?", id], bloqueos: ["select count(*) as personas_bloqueadas from c_blocks where user_id = ?", id] };
   const keys = Object.keys(T), r = await env.DB.batch(keys.map((k) => env.DB.prepare(T[k][0]).bind(...T[k].slice(1)))), saved = await one3(env, "select data from saves where user_id = ?", id), { salt, hash, notes, ...account } = me;
   return { aplicacion: "DUEL OPTIMIZER", fecha: (/* @__PURE__ */ new Date()).toISOString(), cuenta: { correo: account.name, rol: account.role, estado: account.status, alta: account.created }, mazos_y_herramientas: parse4(saved?.data, null), ...Object.fromEntries(keys.map((k, i) => [k, r[i].results])) };
 }
@@ -2711,7 +2918,7 @@ async function derive(password, salt) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
   return hex2(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 1e3 }, key, 256));
 }
-var DAY5 = 864e5;
+var DAY6 = 864e5;
 var db = (env, sql, ...a) => env.DB.prepare(sql).bind(...a);
 var one4 = (env, sql, ...a) => db(env, sql, ...a).first();
 var run3 = (env, sql, ...a) => db(env, sql, ...a).run();
@@ -2733,7 +2940,7 @@ async function userOf(request, env) {
 var setCookie = (token, age) => ({ "set-cookie": `do_s=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}` });
 var pub = (u) => ({ id: u.id, email: u.name, role: u.role, status: u.status, state: stateOf(u), created: u.created, activated: u.activated, expires: u.expires });
 async function allow(env, key, max) {
-  const row2 = await one4(env, "insert into limits(k, n) values(?, 1) on conflict(k) do update set n = n + 1 returning n", `${key}:${Math.floor(Date.now() / DAY5)}`);
+  const row2 = await one4(env, "insert into limits(k, n) values(?, 1) on conflict(k) do update set n = n + 1 returning n", `${key}:${Math.floor(Date.now() / DAY6)}`);
   return row2.n <= max;
 }
 var log = (env, actor, target, action, detail = "", prev = "", reason = "") => run3(env, "insert into events(ts, actor, target, action, detail, prev, reason) values(?,?,?,?,?,?,?)", Date.now(), actor, target, action, detail, prev, reason);
@@ -2758,7 +2965,7 @@ function addMonths(ms, n) {
 var dayEnd = (s) => /^\d{4}-\d\d-\d\d$/.test(s ?? "") ? Date.parse(s + "T23:59:59Z") : NaN;
 var dayStart = (s) => /^\d{4}-\d\d-\d\d$/.test(s ?? "") ? Date.parse(s + "T00:00:00Z") : NaN;
 function until(body, base) {
-  if (body.days === 30) return base + 30 * DAY5;
+  if (body.days === 30) return base + 30 * DAY6;
   if ([3, 6, 12].includes(body.months)) return addMonths(base, body.months);
   const d = dayEnd(body.until);
   return Number.isFinite(d) && d > Date.now() ? d : null;
@@ -2811,7 +3018,7 @@ async function adminAction(env, me, id, body) {
   await run3(env, `update users set ${keys.map((k) => k + " = ?").join(", ")} where id = ?`, ...keys.map((k) => set[k]), id);
   if (action === "block" || action === "password") await run3(env, "delete from sessions where user_id = ?", id);
   if (["suspend", "reject", "block", "password", "pending"].includes(action)) await hangUp(env, id);
-  if (action === "role" && body.role === "admin") await run3(env, "update sessions set expires = min(expires, ?) where user_id = ?", now + 7 * DAY5, id);
+  if (action === "role" && body.role === "admin") await run3(env, "update sessions set expires = min(expires, ?) where user_id = ?", now + 7 * DAY6, id);
   if (msg) await notify(env, id, msg);
   const prev = action === "role" ? u.role : set.expires ? u.expires ? fecha(u.expires) : "sin caducidad" : set.status ? u.status : "";
   await log(env, me.name, u.name, action, action === "role" ? body.role : set.expires ? fecha(set.expires) : "", prev, String(body.reason ?? "").trim().slice(0, 300));
@@ -2862,6 +3069,7 @@ async function removeAccount(env, me) {
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ["delete from c_blocks where user_id = ? or blocked = ?", id, id],
     ...["c_members", "c_member_roles", "c_bans", "c_reads", "c_prefs", "c_notifs", "c_profiles", "saves", "notifications", "badges", "sessions"].map((t) => [`delete from ${t} where user_id = ?`, id]),
+    ...forgetGames(id),
     ...forgetJudge(id),
     ...forgetPlayer(id),
     ...forgetWall(id),
@@ -2881,9 +3089,9 @@ var SESSION = (u) => u.role === "user" ? 90 : 7;
 var CONFIRM = 30 * 6e4;
 var startSession = async (env, u) => {
   const token = random();
-  await run3(env, "insert into sessions(token_hash, user_id, expires, confirmed) values(?,?,?,?)", await sha(token), u.id, Date.now() + SESSION(u) * DAY5, Date.now());
+  await run3(env, "insert into sessions(token_hash, user_id, expires, confirmed) values(?,?,?,?)", await sha(token), u.id, Date.now() + SESSION(u) * DAY6, Date.now());
   await run3(env, "delete from sessions where expires <= ?", Date.now());
-  await run3(env, "delete from limits where (k like 'auth:%' or k like 'alta:%') and cast(substr(k, -5) as integer) < ?", Math.floor(Date.now() / DAY5) - 1);
+  await run3(env, "delete from limits where (k like 'auth:%' or k like 'alta:%') and cast(substr(k, -5) as integer) < ?", Math.floor(Date.now() / DAY6) - 1);
   return json5({ user: pub(u) }, 200, setCookie(token, SESSION(u) * 86400));
 };
 var ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -3013,7 +3221,7 @@ async function api(request, env, path) {
     const tries = "fallos:" + (await sha(name)).slice(0, 24), failed = async () => {
       await allow(env, tries, 0);
     };
-    if (u && ((await one4(env, "select n from limits where k = ?", `${tries}:${Math.floor(Date.now() / DAY5)}`))?.n ?? 0) >= 50) return fail3(429, "Demasiados intentos fallidos en esta cuenta. Prueba ma\xF1ana o usa tu c\xF3digo de recuperaci\xF3n.");
+    if (u && ((await one4(env, "select n from limits where k = ?", `${tries}:${Math.floor(Date.now() / DAY6)}`))?.n ?? 0) >= 50) return fail3(429, "Demasiados intentos fallidos en esta cuenta. Prueba ma\xF1ana o usa tu c\xF3digo de recuperaci\xF3n.");
     if (path === "/api/register") {
       if (!u && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) return fail3(400, "Escribe un correo v\xE1lido.");
       if (env.TURNSTILE_SECRET && !await human(env, captcha, ip)) return fail3(403, "No se ha podido comprobar que no eres un robot. Int\xE9ntalo otra vez.");
@@ -3165,6 +3373,7 @@ async function api(request, env, path) {
   if (path.startsWith("/api/c/")) return community(request, env, me);
   if (path.startsWith("/api/j/")) return announce(env, request, path, await judges(request, env, me, { allow, notify, log }));
   if (path.startsWith("/api/t/")) return announce(env, request, path, await tournaments(request, env, me, { allow, notify, log }));
+  if (path.startsWith("/api/g/")) return games(request, env, me, { allow, notify, log });
   if (path.startsWith("/api/p/")) return announce(env, request, path, await wall(request, env, me, { allow, notify, log }));
   if (path.startsWith("/api/m/")) return announce(env, request, path, await market(request, env, me, { allow, notify, log }));
   if (path === "/api/claude") return owner ? claude(request, env) : fail3(403, "Solo el propietario.");
@@ -3218,7 +3427,7 @@ async function api(request, env, path) {
 async function image(env, id) {
   const headers = { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000" };
   const find = (d) => d.prepare("select body from images where id = ?").bind(id).first();
-  const keep = async (bytes2) => {
+  const keep2 = async (bytes2) => {
     try {
       await (env.IMG ?? env.DB).prepare("insert or ignore into images(id, body) values(?,?)").bind(id, bytes2).run();
       return true;
@@ -3230,14 +3439,14 @@ async function image(env, id) {
   let row2 = await find(env.IMG ?? env.DB);
   if (!row2 && env.IMG) {
     row2 = await find(env.DB);
-    if (row2 && await keep(new Uint8Array(row2.body).buffer)) await env.DB.prepare("delete from images where id = ?").bind(id).run();
+    if (row2 && await keep2(new Uint8Array(row2.body).buffer)) await env.DB.prepare("delete from images where id = ?").bind(id).run();
   }
   if (row2) return new Response(new Uint8Array(row2.body), { headers });
   if (!await allow(env, "img:all", 5e3)) return new Response("L\xEDmite diario", { status: 429 });
   const r = await fetch(`https://images.ygoprodeck.com/images/cards_small/${id}.jpg`);
   if (!r.ok) return new Response("No encontrada", { status: 404, headers: { "cache-control": "public, max-age=86400" } });
   const bytes = await r.arrayBuffer();
-  if (bytes.byteLength < 5e5) await keep(bytes);
+  if (bytes.byteLength < 5e5) await keep2(bytes);
   return new Response(bytes, { headers });
 }
 function secure(response, url) {
@@ -3292,6 +3501,7 @@ var worker_default = {
   async scheduled(event2, env) {
     const t = event2.scheduledTime, tools = { allow, notify, log };
     await releaseLate(env, t);
+    await collect(env, null, t);
     if (!(env.IMG && await daily(env, tools, t))) await sync(env, tools, t);
   }
 };

@@ -1,4 +1,4 @@
 { "name": "duel-optimizer", "private": true, "type": "module",
-  "scripts": { "build": "node build.mjs", "test": "tsx --test tests/*.test.ts", "catalogo": "node scripts/import.mjs && node scripts/impresiones.mjs" },
+  "scripts": { "build": "node build.mjs", "test": "tsx --test tests/*.test.ts", "catalogo": "node scripts/import.mjs && node scripts/impresiones.mjs && node scripts/retos.mjs" },
   "dependencies": { "react": "^19", "react-dom": "^19" },
   "devDependencies": { "esbuild": "*", "tsx": "^4", "typescript": "^6" } }

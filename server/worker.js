@@ -6,6 +6,7 @@ import { judges, judgesAdmin, forgetJudge, releaseLate } from './jueces.js';
 import { tournaments, forgetPlayer } from './torneos.js';
 import { wall, forgetWall } from './muro.js';
 import { daily, personal, report, statusAdmin } from './mantenimiento.js';
+import { collect, forgetGames, games } from './retos.js';
 import { banFile, dataAdmin, dataBase, sync } from './datos.js';
 export { Hub };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json', woff: 'font/woff', txt: 'text/plain; charset=utf-8' };
@@ -177,7 +178,7 @@ async function removeAccount(env, me) {
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ['delete from c_blocks where user_id = ? or blocked = ?', id, id],
     ...['c_members', 'c_member_roles', 'c_bans', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
-    ...forgetJudge(id), ...forgetPlayer(id), ...forgetWall(id), ...forget(id),
+    ...forgetGames(id), ...forgetJudge(id), ...forgetPlayer(id), ...forgetWall(id), ...forget(id),
     ['delete from settings where k in (?, ?)', 'rec:' + id, 'saludo:' + id],
     ['update events set actor = ? where actor = ?', gone, me.name], ['update events set target = ? where target = ?', gone, me.name],
     ["delete from users where id = ? and role <> 'owner'", id],
@@ -456,6 +457,7 @@ async function api(request, env, path) {
   if (path.startsWith('/api/c/')) return community(request, env, me);
   if (path.startsWith('/api/j/')) return announce(env, request, path, await judges(request, env, me, { allow, notify, log }));
   if (path.startsWith('/api/t/')) return announce(env, request, path, await tournaments(request, env, me, { allow, notify, log }));
+  if (path.startsWith('/api/g/')) return games(request, env, me, { allow, notify, log });
   if (path.startsWith('/api/p/')) return announce(env, request, path, await wall(request, env, me, { allow, notify, log }));
   if (path.startsWith('/api/m/')) return announce(env, request, path, await market(request, env, me, { allow, notify, log }));
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
@@ -582,7 +584,7 @@ export default {
   /** Cada hora: lista oficial y catálogo. */
   async scheduled(event, env) {
     // La copia y la actualización van en vueltas distintas para no gastar todo el tiempo de proceso gratuito en una.
-    const t = event.scheduledTime, tools = { allow, notify, log }; await releaseLate(env, t);
+    const t = event.scheduledTime, tools = { allow, notify, log }; await releaseLate(env, t); await collect(env, null, t);
     if (!(env.IMG && await daily(env, tools, t))) await sync(env, tools, t);
   },
 };

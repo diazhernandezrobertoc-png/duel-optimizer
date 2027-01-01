@@ -3,8 +3,9 @@ import type { Deck } from '../core/types';
 import { day, left, type Me } from './session';
 import { SECTIONS, Scene, type SectionId } from './sections';
 import { NewsCard } from './News';
+import { Today } from './Games';
 
-export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market' | 'rules' | 'tournaments' | 'feed';
+export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market' | 'rules' | 'tournaments' | 'feed' | 'games';
 const MORE: [Dest, string, string, string][] = [
   ['feed', 'Publicaciones y mazos', 'Lo que comparten otros duelistas.', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['play', 'Duelo de práctica', 'Practica tu apertura paso a paso.', 'M7 5l12 7-12 7z'],
@@ -31,6 +32,7 @@ export function Home({ me, decks, go, openDeck, read, unreadChat }: { me: Me; de
       <div className="row wrap"><button className="gold" onClick={() => go('deck')}>Abrir constructor</button><button onClick={() => go('play')}>Duelo de práctica</button>
         {staff && <button onClick={() => go('admin')}>Administración{me.pending ? ` · ${me.pending} pendiente(s)` : ''}</button>}</div>
       {u.role !== 'owner' && !!u.expires && <p className="mute">Acceso hasta el {day(u.expires)} · {left(u.expires)}</p>}</section>
+    <Today go={() => go('games')} />
     <h2>Herramientas</h2>
     <div className="blocks compact">{SECTIONS.map((s) => <button key={s.id} className={'block b-' + s.id + (s.ready ? '' : ' off')} onClick={() => (s.ready ? go(s.id as Dest) : setSoon(soon === s.id ? undefined : s.id))}>
       <span className="art2"><Scene id={s.id} /></span><b>{s.name}</b><em>{s.ready ? 'Abrir →' : 'En preparación'}</em></button>)}</div>

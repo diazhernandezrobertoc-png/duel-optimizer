@@ -1,7 +1,7 @@
 // Tiendas y carrito en la app compilada: móvil emulado, servidor real sobre SQLite.
 const { chromium, devices } = require('playwright'); const http = require('http'), fs = require('fs'), assert = require('assert'), { DatabaseSync } = require('node:sqlite');
 (async () => {
-  const worker = (await import('../server/worker.js')).default, db = new DatabaseSync(':memory:'); for (const f of ['schema', 'community', 'market', 'tiendas', 'comunidad2', 'seguridad']) db.exec(fs.readFileSync(`server/${f}.sql`, 'utf8'));
+  const worker = (await import('../server/worker.js')).default, db = new DatabaseSync(':memory:'); for (const f of ['schema', 'community', 'market', 'tiendas', 'comunidad2', 'seguridad', 'retos']) db.exec(fs.readFileSync(`server/${f}.sql`, 'utf8'));
   const DB = { prepare: (q) => { let a = []; const s = { bind: (...x) => { a = x.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return s; }, first: async () => db.prepare(q).get(...a) ?? null, all: async () => ({ results: db.prepare(q).all(...a) }), run: async () => db.prepare(q).run(...a), now: () => ({ results: db.prepare(q).all(...a) }) }; return s; }, batch: async (l) => { db.exec('begin'); try { const o = l.map((x) => x.now()); db.exec('commit'); return o; } catch (e) { db.exec('rollback'); throw e; } } };
   const env = { DB, SRC_BASE: 'https://src.test', OWNER_CODE_HASH: require('crypto').createHash('sha256').update('CODIGO').digest('hex') };
   global.fetch = async (u) => { const f = 'dist' + new URL(String(u)).pathname; return String(u).startsWith('https://src.test') && fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response('', { status: 404 }); };

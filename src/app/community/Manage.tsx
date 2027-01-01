@@ -1,4 +1,5 @@
 // Pantallas de gestión de una comunidad. El servidor vuelve a comprobar cada permiso.
+import { Duelist } from '../Games';
 import React, { useEffect, useState } from 'react';
 import { KINDS, type Kind } from '../session';
 import { day } from '../session';
@@ -155,7 +156,7 @@ export function ServerMenu({ server, muted, reload, close, left, editChannel, se
 }
 
 export function MemberCard({ member, server, me, blocked, reload, close, dm, sales }: { member: Member; server?: Server; me: string; blocked: boolean; reload: () => void; close: () => void; dm: () => void; sales: () => void }) {
-  const [roles, setRoles] = useState(member.roles);
+  const [roles, setRoles] = useState(member.roles), [prog, setProg] = useState(false);
   const act = async (body: any) => { if (server && await call(`servers/${server.id}/members`, { user: member.id, ...body })) { reload(); close(); } };
   const over = server && member.id !== me && !member.owner && (server.owner || member.rank < server.rank);
   return <Modal title="Perfil" close={close}>
@@ -163,6 +164,7 @@ export function MemberCard({ member, server, me, blocked, reload, close, dm, sal
       {member.owner && <span className="tag">Propietario</span>}{member.marks?.map((k) => <span className="tag verified" key={k}>✓ {KINDS[k as Kind]}</span>)}
       <div>{server?.roles.filter((r) => member.roles.includes(r.id)).map((r) => <span className="tag" key={r.id} style={{ color: r.color, borderColor: r.color }}>{r.name}</span>)}</div>
       <p>{member.bio || <span className="mute">Sin descripción.</span>}</p></div>
+    {prog ? <Duelist name={member.username} /> : <button className="wide" onClick={() => setProg(true)}>Nivel y logros</button>}
     <button className="wide" onClick={sales}>Cartas en venta</button>
     {member.id !== me && <><button className="gold wide" onClick={dm}>Enviar mensaje privado</button>
       <button className="wide" onClick={async () => { await call('block', { user: member.id, on: !blocked }); reload(); close(); }}>{blocked ? 'Desbloquear' : 'Bloquear'}</button></>}

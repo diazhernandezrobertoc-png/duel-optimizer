@@ -169,3 +169,9 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - Copias: una al día en la base de imágenes, 14 días, comprobada al hacerla. Restaurar: crear una base nueva, cargar `server/*.sql` y el resultado de `node scripts/restaurar.mjs copia.json`. Los archivos subidos se listan, pero su contenido solo está en la recuperación de 7 días de Cloudflare.
 - Objetivos: perder como mucho 24 horas con la copia propia, o minutos con Cloudflare; volver a funcionar en unas 2 horas.
 - Fallos: se agrupan sin datos personales en Administración > Estado.
+
+## Retos diarios, nivel y logros (1-1-2027)
+- **Adivina la carta** (`server/retos.js`, `src/app/Games.tsx`): un monstruo al día, igual para todos, sorteado entre 967 cartas con 12 impresiones o más (`scripts/retos.mjs`). Ocho intentos. La solución no sale del servidor hasta terminar.
+- **Duelo de reglas**: tres preguntas al día de `server/preguntas.js`, cada una ligada a su regla del Centro de Reglas.
+- **Experiencia**: cada motivo cuenta una vez y con tope. 22 logros. No se pierde nada por no entrar ni se puede comprar. Cada persona puede ocultarse de la clasificación.
+- El día cambia a las 00:00 UTC. Pendiente, según lo acordado: temporadas con cada lista de prohibidas, reputación y reto semanal.

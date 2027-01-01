@@ -41,6 +41,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
       ['Inscripciones, listas de mazo y resultados de torneos', 'Organizar el torneo', 'Las clasificaciones se conservan; al borrar la cuenta quedan sin tu nombre'],
       ['Datos de tienda: titular, NIF o CIF, correo, teléfono y dirección', 'Comprobar que la tienda existe', 'Mientras exista la cuenta de tienda'],
       ['Lo que escribes para pedir una modalidad verificada', 'Revisarla', 'Hasta que borres la cuenta'],
+      ['Resultados de los retos, experiencia y logros. Los ven las cuentas registradas, salvo que lo ocultes', 'Nivel y clasificación', 'Hasta que borres la cuenta'],
       ['Avisos de tu cuenta', 'Informarte', '180 días'],
       ['Registro de acciones de administración', 'Seguridad y control', '2 años'],
       ['Dirección IP en contadores de intentos', 'Frenar abusos', '2 días'],
