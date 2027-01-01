@@ -5,10 +5,10 @@ import * as D from '../core/deck';
 import { analyze, searchLinks, suggestRoles, ROLES } from '../core/analyze';
 import { mathSuggestions } from '../core/optimize';
 import { advise, type Advice } from '../core/advisor';
-import { get, put, type Item } from './db';
+import { get, put, wipe, type Item } from './db';
 import { syncNow, syncState } from './sync';
 import { buildDeck } from '../core/builder';
-import { req, stretch, day, left, ROLE, type Me, type Greeting } from './session';
+import { req, stretch, day, left, ROLE, KINDS, BADGE_STATE, type Me, type Greeting, type Kind } from './session';
 import { GREETING } from './Home';
 import { logout } from './Auth';
 
@@ -223,6 +223,31 @@ function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
   </form>;
 }
 
+function Badges({ me, reload }: { me: Me; reload: () => void }) {
+  const [kind, setKind] = useState<Kind | ''>(''), [about, setAbout] = useState(''), [msg, setMsg] = useState('');
+  const send = async (body: object, ok: string) => { const r = await req('api/badges', 'POST', body); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(''); setAbout(''); reload(); } };
+  const mine = me.badges ?? [], free = (Object.keys(KINDS) as Kind[]).filter((k) => !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
+  return <div className="panel"><h3>Modalidades verificadas</h3><p className="mute">Puedes tener varias con esta misma cuenta. Se revisan a mano.</p>
+    {mine.map((b) => <div className="mrow" key={b.kind}><span className="grow"><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span>{b.reason && <small><br />{b.reason}</small>}</span>
+      {b.status === 'pending' && <button onClick={() => send({ kind: b.kind, cancel: true }, 'Solicitud retirada.')}>Retirar</button>}</div>)}
+    {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => setKind(e.target.value as Kind)}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
+      {kind && <><textarea aria-label="Cómo se puede comprobar" maxLength={600} placeholder="Cómo se puede comprobar: nivel de juez, web de la tienda, canal… No escribas números de documentos." value={about} onChange={(e) => setAbout(e.target.value)} />
+        <button className="gold" disabled={about.trim().length < 20} onClick={() => send({ kind, about }, 'Solicitud enviada.')}>Enviar solicitud</button></>}</>}
+    {msg && <p role="status">{msg}</p>}</div>;
+}
+function DeleteAccount({ me }: { me: Me }) {
+  const [pass, setPass] = useState(''), [msg, setMsg] = useState('');
+  const go = async () => {
+    if (!confirm('¿Borrar tu cuenta para siempre? No se puede deshacer.')) return;
+    const r = await req('api/account/delete', 'POST', { password: await stretch(me.user.email, pass) });
+    if (r.status !== 200) return setMsg(r.j.error);
+    await wipe().catch(() => {}); await logout();
+  };
+  return <details className="panel"><summary>Borrar mi cuenta</summary><p>Se borran tu perfil, mazos, colección, combos, duelos, archivos y conversaciones privadas, también para la otra persona. Tus mensajes en comunidades quedan vacíos. Exporta antes lo que quieras conservar.</p>
+    <input type="password" autoComplete="current-password" aria-label="Contraseña para borrar la cuenta" placeholder="Tu contraseña" value={pass} onChange={(e) => setPass(e.target.value)} />
+    <button className="danger" disabled={pass.length < 8} onClick={go}>Borrar mi cuenta</button>{msg && <p role="alert" className="warn">{msg}</p>}</details>;
+}
+
 export function Account({ me, reload }: { me: Me; reload: () => void }) {
   const u = me.user;
   const [msg, setMsg] = useState(''), [old, setOld] = useState(''), [next, setNext] = useState('');
@@ -248,10 +273,12 @@ export function Account({ me, reload }: { me: Me; reload: () => void }) {
       <p>{me.recovery ? 'Ya tienes un código. Si creas otro, el anterior deja de valer.' : '⚠️ Aún no tienes código. Sin él no podrás recuperar tu contraseña por tu cuenta.'}</p>
       {code ? <><p className="code">{code}</p><p className="mute">Apúntalo ahora en un lugar seguro. No se volverá a mostrar y sirve una sola vez.</p><button onClick={() => setCode('')}>Ya lo he guardado</button></>
         : <><input type="password" autoComplete="current-password" placeholder="Tu contraseña actual" value={pass} onChange={(e) => setPass(e.target.value)} /><button className="gold" disabled={pass.length < 8} onClick={recovery}>Crear código</button></>}</div>
+    <Badges me={me} reload={reload} />
     <GreetingForm me={me} reload={reload} />
     <details className="panel"><summary>Cambiar contraseña</summary>
       <input type="password" placeholder="Contraseña actual" value={old} onChange={(e) => setOld(e.target.value)} />
       <input type="password" placeholder="Contraseña nueva" value={next} onChange={(e) => setNext(e.target.value)} />
       <button onClick={change}>Cambiar</button></details>
+    {u.role !== 'owner' && <DeleteAccount me={me} />}
     {msg && <p className="notice">{msg}</p>}</>;
 }

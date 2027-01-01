@@ -28,6 +28,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
       <li>Tu correo (o nombre de usuario antiguo) y una huella cifrada de la contraseña. La contraseña en sí no se envía ni se guarda.</li>
       <li>Lo que guardas en la app: mazos, colección, lista de compra, combos, resultados anotados, duelos de DUEL ARENA y tu saludo.</li>
       <li>En la comunidad: tu perfil, mensajes, archivos que subas y tu participación en servidores.</li>
+      <li>Si pides una modalidad verificada (juez, tienda, creador u organizador): lo que escribas para comprobarla y el resultado de la revisión.</li>
       <li>Avisos de tu cuenta y un registro de acciones de administración (altas, cambios de estado y publicaciones).</li>
       <li>La dirección IP, para limitar intentos de acceso y altas automáticas. Esos contadores se borran pasados uno o dos días.</li>
     </ul>
@@ -38,7 +39,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
       <li><b>Google Fonts</b>: tu navegador descarga las tipografías de Google, que recibe tu dirección IP.</li>
       <li><b>Anthropic</b>: solo si el propietario activa su asistente de administración y consulta datos de usuarios con él.</li>
     </ul><p>Estos proveedores pueden tratar datos fuera del Espacio Económico Europeo con sus garantías contractuales.</p>
-    <h3>Cuánto tiempo</h3><p>Mientras tengas la cuenta. Puedes pedir que se borre, junto con tus datos, escribiendo al contacto indicado.</p>
+    <h3>Cuánto tiempo</h3><p>Mientras tengas la cuenta. Puedes borrarla tú en Más &gt; Cuenta: se eliminan tus datos y tus conversaciones privadas, y se vacían tus mensajes en comunidades. Se conservan las denuncias ya presentadas, con el texto denunciado, para poder resolverlas.</p>
     <h3>Tus derechos</h3><p>Puedes pedir acceso, rectificación, supresión, limitación, oposición y portabilidad. Si no quedas conforme, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
     <h3>Edad</h3><p>Para registrarte debes tener al menos 14 años, o contar con el permiso de tu padre, madre o tutor.</p></>,
   condiciones: ({ contacto }) => <>
@@ -48,7 +49,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
     <p>El incumplimiento puede suponer la retirada de contenido, la suspensión o el bloqueo de la cuenta.</p>
     <h3>Tus contenidos</h3><p>Siguen siendo tuyos. Al compartirlos en la comunidad permites que se muestren a quienes tengan acceso.</p>
     <h3>Recomendaciones y reglas</h3><p>Los análisis, probabilidades y recomendaciones son orientativos. No sustituyen a las reglas oficiales ni a la decisión del juez de un torneo. Comprueba la legalidad de tu mazo antes de competir.</p>
-    <h3>Contacto y baja</h3><p>Puedes dejar de usar el servicio cuando quieras y pedir el borrado de tu cuenta: <Contact c={contacto} />.</p></>,
+    <h3>Contacto y baja</h3><p>Puedes dejar de usar el servicio cuando quieras y borrar tu cuenta en Más &gt; Cuenta. Para cualquier duda: <Contact c={contacto} />.</p></>,
   cookies: () => <>
     <p>DUEL OPTIMIZER solo usa lo necesario para funcionar. No hay cookies de publicidad ni de analítica, por eso no aparece un aviso para aceptarlas.</p>
     <h3>Cookie de sesión</h3><p><b>do_s</b>: mantiene tu sesión iniciada hasta 90 días. Se borra al cerrar sesión.</p>

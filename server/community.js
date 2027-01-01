@@ -58,8 +58,9 @@ const overridesOf = (env, sid) => many(env, 'select o.* from c_overrides o join 
 async function roster(env, sid) {
   const server = await one(env, 'select * from c_servers where id = ?', sid);
   const members = await many(env, 'select m.user_id, m.muted_until, p.username, p.avatar, p.bio, p.presence, u.role as app_role from c_members m join users u on u.id = m.user_id left join c_profiles p on p.user_id = m.user_id where m.server_id = ?', sid);
+  const marks = await many(env, "select b.user_id, b.kind from badges b join c_members m on m.user_id = b.user_id where m.server_id = ? and b.status = 'verified'", sid);
   const links = await many(env, 'select m.user_id, r.* from c_member_roles m join c_roles r on r.id = m.role_id where m.server_id = ?', sid);
-  return { server, members: members.map((m) => { const roles = links.filter((l) => l.user_id === m.user_id).sort((a, b) => b.pos - a.pos); return { ...m, member: m, roles, ...rights(server, m.user_id, m.app_role === 'owner', roles) }; }) };
+  return { server, members: members.map((m) => { const roles = links.filter((l) => l.user_id === m.user_id).sort((a, b) => b.pos - a.pos); return { ...m, member: m, marks: marks.filter((x) => x.user_id === m.user_id).map((x) => x.kind), roles, ...rights(server, m.user_id, m.app_role === 'owner', roles) }; }) };
 }
 async function viewers(env, channel) {
   const { members } = await roster(env, channel.server_id), ov = await overridesOf(env, channel.server_id);
@@ -271,7 +272,7 @@ async function serverAction(env, me, sid, what, method, body) {
 
   if (what === 'members' && method === 'GET') {
     const on = await online(env), { members } = await roster(env, sid), staff = ctx.perms & (P.TIMEOUT | P.KICK | P.BAN | P.ROLES);
-    return json({ members: members.map((m) => ({ id: m.user_id, username: m.username, avatar: m.avatar, bio: m.bio, owner: m.owner, rank: m.rank, roles: m.roles.map((r) => r.id), online: !!m.presence && on.has(m.user_id), mutedUntil: staff ? m.muted_until : 0 })),
+    return json({ members: members.map((m) => ({ id: m.user_id, username: m.username, avatar: m.avatar, bio: m.bio, owner: m.owner, rank: m.rank, roles: m.roles.map((r) => r.id), marks: m.marks, online: !!m.presence && on.has(m.user_id), mutedUntil: staff ? m.muted_until : 0 })),
       bans: ctx.perms & P.BAN ? await many(env, 'select b.user_id as id, p.username, b.reason from c_bans b left join c_profiles p on p.user_id = b.user_id where b.server_id = ?', sid) : [] });
   }
   if (what === 'leave') {

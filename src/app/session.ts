@@ -2,7 +2,11 @@ export type State = 'active' | 'pending' | 'rejected' | 'suspended' | 'blocked' 
 export interface User { id: string; email: string; role: 'owner' | 'admin' | 'user'; status: string; state: State; created: number | null; activated: number | null; expires: number | null; notes?: string }
 export interface News { id: number; ts: number; title: string; body: string; category: string; link: string; image: number | null; pinned: number }
 export interface Greeting { top?: string; name?: string; text?: string }
-export interface Me { recovery?: boolean; greeting?: Greeting; user: User; contact: string; pending: number; notifications: { id: number; ts: number; text: string; seen: number }[]; news: News[] }
+export interface Badge { kind: Kind; status: 'pending' | 'verified' | 'rejected' | 'revoked'; about: string; created: number; decided: number | null; reason: string }
+export type Kind = 'judge' | 'store' | 'creator' | 'organizer';
+export const KINDS: Record<Kind, string> = { judge: 'Juez', store: 'Tienda', creator: 'Creador de contenido', organizer: 'Organizador de torneos' };
+export const BADGE_STATE = { pending: 'En revisión', verified: 'Verificada', rejected: 'Rechazada', revoked: 'Retirada' };
+export interface Me { badges?: Badge[]; recovery?: boolean; greeting?: Greeting; user: User; contact: string; pending: number; notifications: { id: number; ts: number; text: string; seen: number }[]; news: News[] }
 
 export async function req(path: string, method = 'GET', body?: unknown): Promise<{ status: number; j: any }> {
   try {

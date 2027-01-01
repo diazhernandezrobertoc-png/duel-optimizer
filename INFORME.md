@@ -128,3 +128,9 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - `src/core/relations.ts` relaciona por lo que una carta hace a otra (buscar, invocar, recuperar, material, apoyo…) y agrupa por familias. Corrige «Fusion Destiny», que se descartaba por contener «except».
 - `src/core/play.ts` busca la mejor secuencia con la mano repartida, sin internet. No simula al rival, los efectos de Péndulo ni los no entendidos. En la prueba automática (15 mazos, 225 manos) pone monstruos en el campo en el 64 % de las manos.
 - Flecha de volver arriba a la izquierda en todas las páginas y ventanas, recordando la posición anterior.
+
+## Cuentas y permisos (1-1-2027)
+- Solo el propietario puede poner contraseñas temporales; la persona recibe un aviso. Cambiar la contraseña corta el chat en vivo de los demás dispositivos.
+- Modalidades verificadas (juez, tienda, creador, organizador), varias por cuenta. Las concede solo el propietario; no dan permisos todavía: son una insignia.
+- Borrado de la propia cuenta con contraseña, en un solo lote. El registro guarda valor anterior y motivo.
+- Migración aditiva: `server/migracion-modalidades.sql`. Falta: verificación de correo (necesita un servicio de envío).

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, Deck } from '../core/types';
 import { search, displayName } from '../core/cards';
-import { req, stretch, day, left, STATE, ROLE, type Me, type User } from './session';
+import { req, stretch, day, left, STATE, ROLE, KINDS, BADGE_STATE, type Me, type User, type Badge } from './session';
 import { Tabs } from './Extra';
 import { NewsAdmin } from './News';
 
@@ -16,7 +16,7 @@ function UserCard({ u, me, reload }: { u: User; me: User; reload: () => void }) 
   const [until, setUntil] = useState(''), [from, setFrom] = useState(iso(u.activated)), [end, setEnd] = useState(iso(u.expires)), [notes, setNotes] = useState(u.notes ?? ''), [msg, setMsg] = useState('');
   const locked = u.role === 'owner' || u.id === me.id || (u.role === 'admin' && me.role !== 'owner') || (u.state === 'blocked' && me.role !== 'owner');
   const act = async (body: Record<string, unknown>, ask?: string) => {
-    if (ask && !confirm(ask)) return;
+    if (ask) { const reason = prompt(ask + '\n\nMotivo (queda en el registro):', ''); if (reason === null) return; body = { ...body, reason }; }
     const r = await req('api/admin/users/' + u.id, 'POST', body);
     setMsg(r.status === 200 ? 'Guardado.' : r.j.error); if (r.status === 200) reload();
   };
@@ -45,7 +45,7 @@ function UserCard({ u, me, reload }: { u: User; me: User; reload: () => void }) 
         {u.status === 'active' && <button onClick={() => act({ action: 'suspend' }, '¿Suspender el acceso?')}>Suspender</button>}
         {(u.status === 'suspended' || u.status === 'blocked') && <button onClick={() => act({ action: 'reactivate' })}>Reactivar</button>}
         {u.status !== 'blocked' && <button className="danger" onClick={() => act({ action: 'block' }, `¿Bloquear definitivamente ${u.email}? Solo el propietario podrá deshacerlo.`)}>Bloquear</button>}
-        <button onClick={temporary}>Contraseña temporal</button>
+        {me.role === 'owner' && <button onClick={temporary}>Contraseña temporal</button>}
         {me.role === 'owner' && <button onClick={() => act({ action: 'role', role: u.role === 'admin' ? 'user' : 'admin' }, u.role === 'admin' ? '¿Quitarle el rol de administrador?' : '¿Hacerlo administrador? Podrá aprobar y suspender usuarios.')}>{u.role === 'admin' ? 'Quitar administrador' : 'Hacer administrador'}</button>}
       </div>
       <h3>Notas privadas</h3><textarea value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -53,7 +53,22 @@ function UserCard({ u, me, reload }: { u: User; me: User; reload: () => void }) 
     {msg && <p className="notice">{msg}</p>}</details>;
 }
 
-type Section = 'users' | 'stats' | 'news' | 'config' | 'claude';
+/** Solicitudes de juez, tienda, creador y organizador. */
+function Requests() {
+  const [list, setList] = useState<(Badge & { user: string; email: string })[]>(), [msg, setMsg] = useState('');
+  const load = async () => { const r = await req('api/admin/badges'); if (r.status === 200) setList(r.j.badges); else setMsg(r.j.error); };
+  useEffect(() => { load(); }, []);
+  const act = async (b: { user: string; kind: string }, action: string, ask?: string) => {
+    let reason = ''; if (ask) { const t = prompt(ask, ''); if (t === null) return; reason = t; }
+    const r = await req('api/admin/badges', 'POST', { user: b.user, kind: b.kind, action, reason }); setMsg(r.status === 200 ? 'Guardado.' : r.j.error); load();
+  };
+  return <>{msg && <p className="notice">{msg}</p>}{list && !list.length && <p className="mute">No hay solicitudes.</p>}
+    {list?.map((b) => <div className="panel" key={b.user + b.kind}><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span><p className="mute">{b.email} · {day(b.created)}</p><p>{b.about}</p>{b.reason && <p className="mute">Motivo: {b.reason}</p>}
+      <div className="row wrap">{b.status === 'pending' && <><button className="gold" onClick={() => confirm('¿Has comprobado que es cierto?') && act(b, 'verify')}>Verificar</button><button onClick={() => act(b, 'reject', 'Motivo del rechazo (la persona lo verá):')}>Rechazar</button></>}
+        {b.status === 'verified' && <button className="danger" onClick={() => act(b, 'revoke', 'Motivo para retirarla (la persona lo verá):')}>Retirar</button>}</div></div>)}</>;
+}
+
+type Section = 'badges' | 'users' | 'stats' | 'news' | 'config' | 'claude';
 export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck: Deck; reload: () => void }) {
   const owner = me.user.role === 'owner';
   const [section, setSection] = useState<Section>('users'), [users, setUsers] = useState<User[]>([]), [filter, setFilter] = useState('all'), [q, setQ] = useState(''), [msg, setMsg] = useState('');
@@ -66,7 +81,7 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
   }, [section]);
   const test = FILTERS.find((f) => f[0] === filter)![2];
   const shown = users.filter((u) => (q ? u.email.includes(q.toLowerCase()) : test(u)));
-  const items: [Section, string][] = [['users', 'Usuarios'], ['stats', 'Actividad'], ['news', 'Novedades'], ...(owner ? [['config', 'Ajustes'], ['claude', 'Claude IA']] as [Section, string][] : [])];
+  const items: [Section, string][] = [['users', 'Usuarios'], ...(owner ? [['badges', 'Solicitudes']] as [Section, string][] : []), ['stats', 'Actividad'], ['news', 'Novedades'], ...(owner ? [['config', 'Ajustes'], ['claude', 'Claude IA']] as [Section, string][] : [])];
   return <>
     <div className="banner"><small>Privado</small><h3>{owner ? 'Panel de propietario' : 'Panel de administración'}</h3></div>
     <Tabs items={items} value={section} onChange={(s) => { setSection(s); setMsg(''); }} />
@@ -76,9 +91,10 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
       <input placeholder="Buscar por correo…" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">{FILTERS.slice(5).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setQ(''); }}>{l}</button>)}<button onClick={load}>Actualizar</button></div>
       {shown.length ? shown.map((u) => <UserCard key={u.id + u.status + u.expires} u={u} me={me.user} reload={load} />) : <p className="mute">No hay usuarios en esta lista.</p>}</>}
+    {section === 'badges' && owner && <Requests />}
     {section === 'stats' && activity && <>
       <div className="stats"><button><b>{users.length}</b><small>Cuentas</small></button><button><b>{users.filter((u) => (u.created ?? 0) > Date.now() - 7 * 864e5).length}</b><small>Nuevas (7 días)</small></button><button><b>{activity.sessions}</b><small>Con sesión</small></button><button><b>{activity.saves}</b><small>Con nube</small></button></div>
-      <h2>Actividad</h2>{activity.events.map((e: any, i: number) => <p className="event" key={i}><small>{new Date(e.ts).toLocaleString('es-ES')}</small><br />{e.actor} · {e.action}{e.target && e.target !== e.actor ? ' → ' + e.target : ''}{e.detail ? ` (${e.detail})` : ''}</p>)}</>}
+      <h2>Actividad</h2>{activity.events.map((e: any, i: number) => <p className="event" key={i}><small>{new Date(e.ts).toLocaleString('es-ES')}</small><br />{e.actor} · {e.action}{e.target && e.target !== e.actor ? ' → ' + e.target : ''}{e.detail ? ` (${e.detail})` : ''}{e.prev ? ` · antes: ${e.prev}` : ''}{e.reason ? ` · motivo: ${e.reason}` : ''}</p>)}</>}
     {section === 'news' && <NewsAdmin reload={reload} />}
     {section === 'config' && cfg && <div className="panel"><h3>Ajustes generales</h3>
       <label><input type="checkbox" checked={cfg.registro} onChange={(e) => setCfg({ ...cfg, registro: e.target.checked })} /> Permitir nuevos registros</label>

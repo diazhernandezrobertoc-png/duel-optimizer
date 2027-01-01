@@ -4,8 +4,9 @@ create table if not exists sessions (token_hash text primary key, user_id text n
 create table if not exists saves (user_id text primary key, version integer not null, data text not null);
 create table if not exists images (id integer primary key, body blob not null);
 create table if not exists limits (k text primary key, n integer not null);
-create table if not exists events (id integer primary key autoincrement, ts integer not null, actor text, target text, action text, detail text);
+create table if not exists events (id integer primary key autoincrement, ts integer not null, actor text, target text, action text, detail text, prev text, reason text);
 create table if not exists notifications (id integer primary key autoincrement, user_id text not null, ts integer not null, text text not null, seen integer not null default 0);
 create table if not exists news (id integer primary key autoincrement, ts integer not null, title text not null, body text, category text not null default 'Comunicados', link text not null default '', image integer, draft integer not null default 0, publish_at integer, retire_at integer, pinned integer not null default 0);
 create table if not exists media (id integer primary key autoincrement, body blob not null, created integer);
 create table if not exists settings (k text primary key, v text);
+create table if not exists badges (user_id text not null, kind text not null, status text not null, about text not null default '', created integer not null, decided integer, decided_by text, reason text not null default '', primary key (user_id, kind));

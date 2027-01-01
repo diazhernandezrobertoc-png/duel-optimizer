@@ -35,6 +35,11 @@ export async function write(key: string, value: unknown) {
   const db = await open();
   return new Promise<void>((ok, ko) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(value, full(key)); t.oncomplete = () => ok(); t.onerror = () => ko(t.error); });
 }
+/** Borra de este dispositivo los datos de la cuenta abierta. */
+export async function wipe() {
+  const db = await open();
+  return new Promise<void>((ok, ko) => { const t = db.transaction('kv', 'readwrite'), s = t.objectStore('kv'); for (const k of PERSONAL) s.delete(full(k)); t.oncomplete = () => ok(); t.onerror = () => ko(t.error); });
+}
 export interface Stored { manifest: Manifest; file: any }
 export interface Manifest { version: string; sha256: string; imported: string; sourceDate: string; banlist: string; cards: number; ygjson?: string }
 export interface Item { key: string; id: number; code?: string; rarity?: string; lang: string; edition: string; product?: number; qty: number; done: boolean }

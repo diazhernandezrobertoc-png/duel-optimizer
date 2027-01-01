@@ -1,5 +1,5 @@
-// v14 relacionadas por texto, jugadas calculadas y flecha de volver
-const CACHE = 'duel-1798815226962';
+// v15 modalidades, borrado de cuenta y permisos
+const CACHE = 'duel-1798815542303';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

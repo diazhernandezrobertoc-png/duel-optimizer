@@ -1,5 +1,6 @@
 // Pantallas de gestión de una comunidad. El servidor vuelve a comprobar cada permiso.
 import React, { useEffect, useState } from 'react';
+import { KINDS, type Kind } from '../session';
 import { day } from '../session';
 import { P, PERMS, call, upload, time, type Server, type Channel, type Role, type Member } from './api';
 import { Modal, Avatar } from './ui';
@@ -159,7 +160,7 @@ export function MemberCard({ member, server, me, blocked, reload, close, dm }: {
   const over = server && member.id !== me && !member.owner && (server.owner || member.rank < server.rank);
   return <Modal title="Perfil" close={close}>
     <div className="who-card"><Avatar name={member.username} file={member.avatar} size={72} online={member.online} /><h3>{member.username}</h3>
-      {member.owner && <span className="tag">Propietario</span>}
+      {member.owner && <span className="tag">Propietario</span>}{member.marks?.map((k) => <span className="tag verified" key={k}>✓ {KINDS[k as Kind]}</span>)}
       <div>{server?.roles.filter((r) => member.roles.includes(r.id)).map((r) => <span className="tag" key={r.id} style={{ color: r.color, borderColor: r.color }}>{r.name}</span>)}</div>
       <p>{member.bio || <span className="mute">Sin descripción.</span>}</p></div>
     {member.id !== me && <><button className="gold wide" onClick={dm}>Enviar mensaje privado</button>

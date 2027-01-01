@@ -215,3 +215,4 @@ header .backbtn+.brand{margin-right:auto}.sheetback{position:sticky;top:0;z-inde
 .famhead{width:100%;justify-content:flex-start;margin-top:10px;padding:12px 14px;background:var(--panel);text-align:left}.famhead b{flex:1;color:var(--gold)}.famhead span{color:var(--mute);font-size:13px}.famhead i{font-style:normal;color:var(--gold)}
 .why{margin:6px 0;padding-left:16px;font-size:13px}.info details summary{font:600 12px Inter,sans-serif}
 .hand .artbtn,.thumbs .artbtn{width:auto}.thumbs .artbtn{flex:0 0 78px}
+.b-verified,.tag.verified{color:#4ade80;border-color:#4ade8066}.b-rejected,.b-revoked{color:#ff9b8a;border-color:#ff9b8a66}

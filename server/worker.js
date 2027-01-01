@@ -41,7 +41,7 @@ async function allow(env, key, max) {
   const row = await one(env, 'insert into limits(k, n) values(?, 1) on conflict(k) do update set n = n + 1 returning n', `${key}:${Math.floor(Date.now() / DAY)}`);
   return row.n <= max;
 }
-const log = (env, actor, target, action, detail = '') => run(env, 'insert into events(ts, actor, target, action, detail) values(?,?,?,?,?)', Date.now(), actor, target, action, detail);
+const log = (env, actor, target, action, detail = '', prev = '', reason = '') => run(env, 'insert into events(ts, actor, target, action, detail, prev, reason) values(?,?,?,?,?,?,?)', Date.now(), actor, target, action, detail, prev, reason);
 const notify = (env, user, text) => run(env, 'insert into notifications(user_id, ts, text, seen) values(?,?,?,0)', user, Date.now(), text);
 const setting = async (env, k, d) => (await one(env, 'select v from settings where k = ?', k))?.v ?? d;
 
@@ -96,17 +96,75 @@ async function adminAction(env, me, id, body) {
     if (!['user', 'admin'].includes(body.role)) return fail(400, 'Rol no válido.');
     set = { role: body.role };
   } else if (action === 'password') {
+    // Quien cambia una contraseña puede entrar en esa cuenta: solo el propietario.
+    if (me.role !== 'owner') return fail(403, 'Solo el propietario puede cambiar la contraseña de otra persona.');
     if (!/^[0-9a-f]{64}$/.test(body.key ?? '')) return fail(400, 'Contraseña no válida.');
     const salt = random();
     set = { salt, hash: await derive(body.key, salt) };
+    msg = 'El propietario ha puesto una contraseña temporal en tu cuenta. Cámbiala en tu perfil.';
   } else return fail(400, 'Acción desconocida.');
   const keys = Object.keys(set);
   await run(env, `update users set ${keys.map((k) => k + ' = ?').join(', ')} where id = ?`, ...keys.map((k) => set[k]), id);
   if (action === 'block' || action === 'password') await run(env, 'delete from sessions where user_id = ?', id);
   if (['suspend', 'reject', 'block', 'password', 'pending'].includes(action)) await hangUp(env, id);
   if (msg) await notify(env, id, msg);
-  await log(env, me.name, u.name, action, action === 'role' ? body.role : set.expires ? fecha(set.expires) : '');
+  const prev = action === 'role' ? u.role : set.expires ? (u.expires ? fecha(u.expires) : 'sin caducidad') : set.status ? u.status : '';
+  await log(env, me.name, u.name, action, action === 'role' ? body.role : set.expires ? fecha(set.expires) : '', prev, String(body.reason ?? '').trim().slice(0, 300));
   return json({ ok: true });
+}
+
+/* Modalidades verificadas: una misma cuenta puede tener varias. Se piden desde el perfil y solo las concede el propietario. */
+const KINDS = { judge: 'Juez', store: 'Tienda', creator: 'Creador de contenido', organizer: 'Organizador de torneos' };
+const BADGE = 'kind, status, about, created, decided, reason';
+async function askBadge(env, me, b) {
+  if (!Object.hasOwn(KINDS, b.kind)) return fail(400, 'Modalidad no válida.');
+  const old = await one(env, 'select status from badges where user_id = ? and kind = ?', me.id, b.kind);
+  if (b.cancel) {
+    if (old?.status !== 'pending') return fail(409, 'No hay ninguna solicitud pendiente.');
+    await run(env, "delete from badges where user_id = ? and kind = ? and status = 'pending'", me.id, b.kind);
+    return json({ ok: true });
+  }
+  const about = String(b.about ?? '').trim().slice(0, 600);
+  if (about.length < 20) return fail(400, 'Explica en al menos 20 caracteres cómo se puede comprobar.');
+  if (old && ['pending', 'verified'].includes(old.status)) return fail(409, old.status === 'pending' ? 'Ya la has solicitado.' : 'Ya la tienes verificada.');
+  if (!(await allow(env, 'modalidad:' + me.id, 8))) return fail(429, 'Demasiadas solicitudes hoy. Prueba mañana.');
+  await run(env, "insert into badges(user_id, kind, status, about, created) values(?,?,'pending',?,?) on conflict(user_id, kind) do update set status = 'pending', about = excluded.about, created = excluded.created, decided = null, decided_by = null, reason = '' where badges.status in ('rejected', 'revoked')", me.id, b.kind, about, Date.now());
+  const boss = await one(env, "select id from users where role = 'owner'");
+  if (boss) await notify(env, boss.id, `${me.name} pide la modalidad «${KINDS[b.kind]}». Está en Administración > Solicitudes.`);
+  await log(env, me.name, me.name, 'modalidad', `${KINDS[b.kind]}: solicitada`);
+  return json({ ok: true });
+}
+async function decideBadge(env, me, b) {
+  const status = { verify: 'verified', reject: 'rejected', revoke: 'revoked' }[b.action], reason = String(b.reason ?? '').trim().slice(0, 300);
+  if (!status || !Object.hasOwn(KINDS, b.kind)) return fail(400, 'Datos no válidos.');
+  const u = await one(env, 'select id, name from users where id = ?', String(b.user));
+  const old = u && await one(env, 'select status from badges where user_id = ? and kind = ?', u.id, b.kind);
+  if (!old) return fail(404, 'No existe esa solicitud.');
+  if (status === 'revoked' ? old.status !== 'verified' : old.status !== 'pending') return fail(409, 'Esa solicitud ya ha cambiado. Actualiza la lista.');
+  if (status !== 'verified' && !reason) return fail(400, 'Escribe el motivo: la persona lo verá.');
+  await run(env, 'update badges set status = ?, decided = ?, decided_by = ?, reason = ? where user_id = ? and kind = ? and status = ?', status, Date.now(), me.id, reason, u.id, b.kind, old.status);
+  await notify(env, u.id, status === 'verified' ? `Ya tienes la modalidad verificada «${KINDS[b.kind]}».` : `Modalidad «${KINDS[b.kind]}» ${status === 'rejected' ? 'rechazada' : 'retirada'}. Motivo: ${reason}`);
+  await log(env, me.name, u.name, 'modalidad', `${KINDS[b.kind]}: ${{ verified: 'verificada', rejected: 'rechazada', revoked: 'retirada' }[status]}`, old.status, reason);
+  return json({ ok: true });
+}
+
+/** Borrado pedido por la propia persona. Todo o nada, en un solo lote. */
+async function removeAccount(env, me) {
+  const id = me.id, gone = 'cuenta eliminada', mine = "select 'd' || id from c_dms where a = ? or b = ?";
+  await env.DB.batch([
+    [`delete from c_files where owner = ? or place in (${mine})`, id, id, id],
+    [`delete from c_reactions where user_id = ? or message_id in (select id from c_messages where channel in (${mine}))`, id, id, id],
+    [`delete from c_messages where channel in (${mine})`, id, id],
+    ['delete from c_dms where a = ? or b = ?', id, id],
+    ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
+    ['delete from c_blocks where user_id = ? or blocked = ?', id, id],
+    ...['c_members', 'c_member_roles', 'c_bans', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
+    ['delete from settings where k in (?, ?)', 'rec:' + id, 'saludo:' + id],
+    ['update events set actor = ? where actor = ?', gone, me.name], ['update events set target = ? where target = ?', gone, me.name],
+    ["delete from users where id = ? and role <> 'owner'", id],
+    ['insert into events(ts, actor, target, action) values(?,?,?,?)', Date.now(), gone, gone, 'borrar cuenta'],
+  ].map(([sql, ...a]) => db(env, sql, ...a)));
+  await hangUp(env, id);
 }
 
 /** Corta las conexiones en vivo de una cuenta. */
@@ -292,6 +350,7 @@ async function api(request, env, path) {
       user: pub(me), contact: await setting(env, 'contacto', ''),
       recovery: !!(await setting(env, 'rec:' + me.id, '')),
       greeting: JSON.parse(await setting(env, 'saludo:' + me.id, '{}')),
+      badges: await many(env, `select ${BADGE} from badges where user_id = ?`, me.id),
       notifications: await many(env, 'select id, ts, text, seen from notifications where user_id = ? order by id desc limit 20', me.id),
       news: stateOf(me) === 'active' ? await published(env, 10) : [],
       pending: staff ? (await one(env, "select count(*) as n from users where status = 'pending' and role = 'user'")).n : 0,
@@ -304,7 +363,15 @@ async function api(request, env, path) {
     const salt = random();
     await run(env, 'update users set salt = ?, hash = ? where id = ?', salt, await derive(next, salt), me.id);
     await run(env, 'delete from sessions where user_id = ? and token_hash <> ?', me.id, await sha(cookieOf(request)));
+    await hangUp(env, me.id); // los demás dispositivos también pierden el chat en vivo
     return json({ ok: true });
+  }
+  if (path === '/api/account/delete' && method === 'POST') {
+    if (owner) return fail(403, 'La cuenta propietaria no se puede borrar.');
+    const { password } = await body();
+    if ((await derive(String(password), me.salt)) !== me.hash) return fail(403, 'La contraseña no es correcta.');
+    await removeAccount(env, me);
+    return json({ ok: true }, 200, setCookie('', 0));
   }
 
   if (path === '/api/recovery' && method === 'POST') {
@@ -323,6 +390,7 @@ async function api(request, env, path) {
     await run(env, 'insert into settings(k, v) values(?,?) on conflict(k) do update set v = excluded.v', 'saludo:' + me.id, JSON.stringify({ top: cut(b.top, 30), name: cut(b.name, 30), text: cut(b.text, 140) }));
     return json({ ok: true });
   }
+  if (path === '/api/badges' && method === 'POST') return askBadge(env, me, await body());
   if (path === '/api/sync' && method === 'GET') {
     const row = await one(env, 'select version, data from saves where user_id = ?', me.id);
     return json(row ? { version: row.version, data: JSON.parse(row.data) } : { version: 0, data: null });
@@ -352,10 +420,15 @@ async function api(request, env, path) {
     if (m && method === 'POST') return adminAction(env, me, m[1], await body());
     if (path === '/api/admin/activity' && method === 'GET') {
       return json({
-        events: await many(env, 'select ts, actor, target, action, detail from events order by id desc limit 100'),
+        events: await many(env, 'select ts, actor, target, action, detail, prev, reason from events order by id desc limit 100'),
         saves: (await one(env, 'select count(*) as n from saves')).n,
         sessions: (await one(env, 'select count(distinct user_id) as n from sessions where expires > ?', Date.now())).n,
       });
+    }
+    if (path === '/api/admin/badges') {
+      if (!owner) return fail(403, 'Solo el propietario.');
+      if (method === 'POST') return decideBadge(env, me, await body());
+      return json({ badges: await many(env, "select b.user_id as user, u.name as email, b.kind, b.status, b.about, b.created, b.decided, b.reason from badges b join users u on u.id = b.user_id order by b.status = 'pending' desc, b.created desc limit 300") });
     }
     if (path === '/api/admin/news') {
       if (method === 'GET') return json({ categories: CATEGORIES, news: await many(env, 'select id, ts, title, body, category, link, image, draft, publish_at, retire_at, pinned from news order by id desc limit 200') });

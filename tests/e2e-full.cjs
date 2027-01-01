@@ -163,10 +163,16 @@ const { DatabaseSync } = require('node:sqlite');
   await ar.getByRole('button', { name: /Historial$/ }).click(); await vis.getByText('Duelos guardados (1)').waitFor(); await vis.getByText('Jugador 1 5800 — 7000 Jugador 2').waitFor(); await vis.getByRole('button', { name: 'Cerrar' }).click();
   await vis.waitForTimeout(3000); assert.strictEqual(await vis.evaluate(async () => (await (await fetch('api/sync')).json()).data.duelos.length), 1, 'el duelo se guarda en la nube');
   await ar.getByRole('button', { name: 'Salir de la arena' }).click();
+  // Modalidades: la pide la persona, la concede el propietario y se puede borrar la cuenta.
+  await vis.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await vis.getByLabel('Modalidad').selectOption('judge'); await vis.getByLabel('Cómo se puede comprobar').fill('Juez de nivel 1 en la tienda de mi barrio'); await vis.getByRole('button', { name: 'Enviar solicitud' }).click(); await vis.getByText('En revisión').waitFor(); await vis.screenshot({ path: '/tmp/mod1.png' });
+  await p.locator('nav').getByRole('button', { name: 'Inicio' }).click(); await p.getByRole('button', { name: /^Administración/ }).click(); await btn('Solicitudes').click(); await btn('Verificar').click(); await p.getByText('Verificada').waitFor(); await p.screenshot({ path: '/tmp/mod2.png' });
+  await vis.reload(); await vis.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await vis.locator('.tag.b-verified').waitFor();
   await vis.locator('nav').getByRole('button', { name: 'Inicio' }).click();
   await vis.locator('.block').filter({ hasText: 'Creador de Mazos' }).click(); await vis.getByPlaceholder('Buscar carta por nombre…').waitFor();
   await p.locator('nav').getByRole('button', { name: 'Mazo' }).click();
   assert.deepStrictEqual([...p.errors, ...q.errors, ...u.errors, ...vis.errors], []);
+  await vis.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await vis.getByText('Borrar mi cuenta').first().click(); await vis.getByLabel('Contraseña para borrar la cuenta').fill('clave-segura'); await vis.screenshot({ path: '/tmp/del.png' }); const antes = db.prepare('select count(*) n from users').get().n;
+  await vis.getByRole('button', { name: 'Borrar mi cuenta' }).click(); await vis.getByRole('link', { name: 'Crear cuenta gratis' }).waitFor(); assert.strictEqual(db.prepare('select count(*) n from users').get().n, antes - 1);
   assert.deepStrictEqual(csp, []); console.log('E2E completo OK');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500); srv.closeAllConnections(); srv.close();
   await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' }); console.log('Sin conexión OK');
