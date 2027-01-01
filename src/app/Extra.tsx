@@ -195,9 +195,9 @@ function Badges({ me, reload }: { me: Me; reload: () => void }) {
     {mine.map((b) => <div className="mrow" key={b.kind}><span className="grow"><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span>{b.reason && <small><br />{b.reason}</small>}</span>
       {b.status === 'pending' && <button onClick={() => send({ kind: b.kind, cancel: true }, 'Solicitud retirada.')}>Retirar</button>}</div>)}
     {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setMsg(''); }}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
-      {kind && <><label>¿Cómo se puede comprobar?<textarea maxLength={600} placeholder={PROOF[kind]} value={about} onChange={(e) => { setAbout(e.target.value); setMsg(''); }} /></label><p className="mute">Basta con una frase. No escribas números de documentos.</p>
+      {kind && <><label>¿Cómo se puede comprobar?<textarea maxLength={600} placeholder={PROOF[kind]} value={about} onChange={(e) => { setAbout(e.target.value); setMsg(''); }} /></label><p className="mute">Basta con una frase. No escribas números de documentos.</p>{msg && <p role="alert" className="notice">{msg}</p>}
         <button className="gold big" disabled={busy} onClick={() => (about.trim().length < 10 ? setMsg('Cuéntalo con un poco más de detalle: al menos 10 letras.') : send({ kind, about }, 'Solicitud enviada. Te avisaremos cuando se revise.'))}>{busy ? 'Enviando…' : 'Enviar solicitud'}</button></>}</>}
-    {msg && <p role="status" className="notice">{msg}</p>}</div>;
+    {msg && !kind && <p role="status" className="notice">{msg}</p>}</div>;
 }
 /** Derechos sobre los propios datos y control de las sesiones abiertas. */
 function MyData() {
