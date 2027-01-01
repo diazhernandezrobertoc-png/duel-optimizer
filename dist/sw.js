@@ -1,5 +1,5 @@
 // v20 jueces, torneos, publicaciones y fase final
-const CACHE = 'duel-1798826653594';
+const CACHE = 'duel-1798827079434';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'fuente-cinzel.woff', 'fuente-inter.woff', 'fuente-saira.woff', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

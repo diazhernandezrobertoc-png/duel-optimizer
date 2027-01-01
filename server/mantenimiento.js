@@ -25,7 +25,7 @@ export async function tidy(env, now = Date.now()) {
 }
 export async function daily(env, tools, now = Date.now()) {
   const day = new Date(now).toISOString().slice(0, 10), s = (await read(env, 'copias:estado')) ?? {}; if (s.day === day && !s.error) return;
-  try { const r = await backup(env, now); await tidy(env, now); await save(env, 'copias:estado', { ...r, ts: now, error: '', fails: 0 }); }
+  try { const r = await backup(env, now); await tidy(env, now); await save(env, 'copias:estado', { ...r, ts: now, error: '', fails: 0 }); return true; }
   catch (e) { const fails = (s.fails ?? 0) + 1; await save(env, 'copias:estado', { ...s, error: String(e?.message ?? e).slice(0, 200), fails }); if (fails === 6) { const o = await one(env, "select id from users where role = 'owner'"); if (o) await tools.notify(env, o.id, 'La copia de seguridad diaria está fallando. Míralo en Administración > Estado.'); } }
 }
 

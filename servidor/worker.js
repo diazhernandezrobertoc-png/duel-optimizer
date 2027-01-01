@@ -2651,6 +2651,7 @@ async function daily(env, tools, now = Date.now()) {
     const r = await backup(env, now);
     await tidy(env, now);
     await save2(env, "copias:estado", { ...r, ts: now, error: "", fails: 0 });
+    return true;
   } catch (e) {
     const fails = (s.fails ?? 0) + 1;
     await save2(env, "copias:estado", { ...s, error: String(e?.message ?? e).slice(0, 200), fails });
@@ -3289,9 +3290,9 @@ var worker_default = {
   },
   /** Cada hora: lista oficial y catálogo. */
   async scheduled(event2, env) {
-    await sync(env, { allow, notify, log }, event2.scheduledTime);
-    await releaseLate(env, event2.scheduledTime);
-    if (env.IMG) await daily(env, { allow, notify, log }, event2.scheduledTime);
+    const t = event2.scheduledTime, tools = { allow, notify, log };
+    await releaseLate(env, t);
+    if (!(env.IMG && await daily(env, tools, t))) await sync(env, tools, t);
   }
 };
 export {

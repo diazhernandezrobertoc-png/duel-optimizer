@@ -580,5 +580,9 @@ export default {
     return secure(await handle(request, env), new URL(request.url));
   },
   /** Cada hora: lista oficial y catálogo. */
-  async scheduled(event, env) { await sync(env, { allow, notify, log }, event.scheduledTime); await releaseLate(env, event.scheduledTime); if (env.IMG) await daily(env, { allow, notify, log }, event.scheduledTime); },
+  async scheduled(event, env) {
+    // La copia y la actualización van en vueltas distintas para no gastar todo el tiempo de proceso gratuito en una.
+    const t = event.scheduledTime, tools = { allow, notify, log }; await releaseLate(env, t);
+    if (!(env.IMG && await daily(env, tools, t))) await sync(env, tools, t);
+  },
 };
