@@ -49,7 +49,7 @@ for (const f of readdirSync(`${src}/data/cards`).filter((f) => f.endsWith('.json
 const dir = `${lim}/data/tcg`;
 const vectors = readdirSync(dir).filter((f) => /^\d{4}-\d\d-\d\d\.vector\.json$/.test(f)).sort().map((f) => json(`${dir}/${f}`));
 const current = vectors.filter((v) => v.date <= official.date).at(-1);
-if (current.date !== official.date) throw new Error(`La fuente secundaria (${current.date}) no coincide con la lista oficial (${official.date}).`);
+if (current.date !== official.date) errors.push(`AVISO: la fuente secundaria (${current.date}) aún no tiene la lista oficial (${official.date}). Manda la oficial.`);
 if (vectors.at(-1).date > official.date) errors.push(`AVISO: hay una lista posterior (${vectors.at(-1).date}); importa la nueva lista oficial.`);
 
 const cards = [], used = new Set();
@@ -62,7 +62,9 @@ for (const list of groups.values()) {
     : ['Fusion', 'Synchro', 'Xyz', 'Link', 'Ritual', 'Normal'].filter((t) => line.split(' / ').includes(t)).map((t) => t.toLowerCase())[0] ?? 'effect';
   if (used.has(id)) { errors.push(`ID repetido ${id}: ${d.name.en}`); continue; }
   used.add(id);
-  const ok = checked[d.konami_id];
+  // Los nombres españoles de la lista oficial de Konami Europa también son oficiales.
+  const listed = official.names?.[d.konami_id]?.[1];
+  const ok = checked[d.konami_id] ?? (listed && { name: listed, url: official.source });
   const esUnofficial = Boolean(d.is_translation_unofficial?.name?.es);
   let esStatus = 'pendiente', nameEs, textEs;
   if (d.name.es && !esUnofficial) { esStatus = 'secundaria'; nameEs = d.name.es; textEs = d.text?.es; }
@@ -73,7 +75,8 @@ for (const list of groups.values()) {
     else if (yName !== nameEs) { esStatus = 'pendiente'; differences.push({ konamiId: d.konami_id, yamlYugi: nameEs, ygjson: yName }); }
   }
   if (ok) { nameEs = ok.name; textEs ??= y?.text?.es?.effect; }
-  const arts = [...new Set((y?.images ?? []).map((i) => i.id).filter(Boolean))];
+  // Una carta nueva sin contraseña lleva un número provisional: se recuerda para no perderla en los mazos.
+  const arts = [...new Set([...(y?.images ?? []).map((i) => i.id).filter(Boolean), ...(d.konami_id ? [900000000 + d.konami_id] : [])])];
   const desc = [d.pendulum_effect?.en ?? (typeof d.pendulum_effect === 'string' ? d.pendulum_effect : undefined), d.text?.en].filter(Boolean).join('\n');
   cards.push({
     id, altIds: [...new Set([...ids.slice(1), ...arts.filter((a) => a !== id)])], konamiId: d.konami_id, metacard: y?.identifiers?.cardmarketMetacardId, name: d.name.en, nameEs, textEs, esStatus,
@@ -82,7 +85,7 @@ for (const list of groups.values()) {
     race: d.card_type === 'Monster' ? line.split(' / ')[0] : d.property ?? '', attribute: d.attribute,
     level: d.level ?? d.rank, link: d.link_arrows?.length, atk: typeof d.atk === 'number' ? d.atk : undefined,
     def: typeof d.def === 'number' ? d.def : undefined, archetypes: d.series ?? [],
-    ban: ['Forbidden', 'Limited', 'Semi-Limited'][current.regulation[d.konami_id]] ?? 'Unlimited', tcg: true,
+    ban: ['Forbidden', 'Limited', 'Semi-Limited'][(official.limits ?? current.regulation)[d.konami_id]] ?? 'Unlimited', tcg: true,
     sets: ['es', 'en'].flatMap((lang) => (d.sets[lang] ?? []).flatMap((s) =>
       (s.rarities?.length ? s.rarities : ['sin dato']).map((rarity) => {
         const eds = products.get([d.konami_id, lang, s.set_number, rar(rarity)].join('|'));
@@ -97,7 +100,8 @@ cards.sort((a, b) => a.id - b.id);
 // 3. Contraste carta a carta con la lista oficial de Konami
 const norm = (s) => s.toUpperCase().replace(/[^\p{L}\p{N}★☆]/gu, '');
 const mismatches = [];
-for (const [key, ban] of [['forbidden', 'Forbidden'], ['limited', 'Limited'], ['semilimited', 'Semi-Limited']]) {
+if (official.limits) { const have = new Map(cards.map((c) => [c.konamiId, c])); for (const [id, v] of Object.entries(official.limits)) if (!have.has(+id)) mismatches.push(`${['Prohibida', 'Limitada', 'Semilimitada'][v]}: falta ${official.names[id][0]}`); else if (norm(have.get(+id).name) !== norm(official.names[id][0])) mismatches.push(`Nombre distinto: ${official.names[id][0]} / ${have.get(+id).name}`); }
+else for (const [key, ban] of [['forbidden', 'Forbidden'], ['limited', 'Limited'], ['semilimited', 'Semi-Limited']]) {
   const want = new Set(official[key].map(norm)), have = new Set(cards.filter((c) => c.ban === ban).map((c) => norm(c.name)));
   for (const n of official[key]) if (!have.has(norm(n))) mismatches.push(`${ban}: falta ${n}`);
   for (const c of cards) if (c.ban === ban && !want.has(norm(c.name))) mismatches.push(`${ban}: sobra ${c.name}`);
@@ -106,6 +110,8 @@ if (cards.length < 13000) throw new Error(`Solo ${cards.length} cartas: importac
 
 const history = [];
 const byKonami = new Map(cards.map((c) => [c.konamiId, c.name]));
+if (official.limits && current.date !== official.date) vectors.splice(vectors.indexOf(current) + 1, Infinity, { date: official.date, regulation: official.limits });
+else vectors.splice(vectors.indexOf(current) + 1);
 const label = (v) => ['Prohibida', 'Limitada a 1', 'Semilimitada a 2'][v] ?? 'Sin restricción';
 for (let i = 1; i < vectors.length; i++) {
   const a = vectors[i - 1].regulation, b = vectors[i].regulation;

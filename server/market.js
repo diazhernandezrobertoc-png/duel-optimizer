@@ -1,5 +1,6 @@
 // Mercado de DUEL OPTIMIZER. Precios, existencias y permisos se deciden aquí; el cliente solo muestra.
 import { deal } from './community.js';
+import { dataBase } from './datos.js';
 import { shopRoute, pro, VERIFIED } from './shop.js';
 export const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 export const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
@@ -26,7 +27,7 @@ export const SHOW = "l.shop, l.image, l.category, case when l.shop = 1 then (sel
 
 /* ---------- catálogo comercial ---------- */
 async function shard(env, card) {
-  const r = await fetch(`${env.SRC_BASE}/data/p-${card % SHARDS}.json`, { cf: { cacheEverything: true, cacheTtl: 3600 } });
+  const r = await fetch(`${await dataBase(env)}/p-${card % SHARDS}.json`, { cf: { cacheEverything: true, cacheTtl: 3600 } });
   return r.ok ? r.json() : fail(502, 'El catálogo de impresiones no responde. Inténtalo otra vez.');
 }
 /** Impresiones de varias cartas: las del archivo más lo añadido o corregido por la administración. */

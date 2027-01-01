@@ -1,5 +1,5 @@
-// v18 carrito y tiendas
-const CACHE = 'duel-1798819961048';
+// v19 datos del juego automáticos
+const CACHE = 'duel-1798824816744';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

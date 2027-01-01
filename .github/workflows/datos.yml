@@ -1,0 +1,47 @@
+# Actualiza el catálogo cada día. Publica en la rama «datos»; el servidor la comprueba cada hora y la adopta si es válida.
+name: Actualizar datos del juego
+on:
+  schedule:
+    - cron: '41 4,16 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/import.mjs', 'scripts/impresiones.mjs', 'scripts/validar.mjs', 'scripts/banlist.mjs', 'server/banlist.js', '.github/workflows/datos.yml']
+permissions:
+  contents: write
+concurrency:
+  group: datos
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Datos publicados
+        run: |
+          git config user.name "DUEL OPTIMIZER datos"
+          git config user.email "actions@users.noreply.github.com"
+          if git fetch --depth 1 origin datos; then git worktree add ../datos FETCH_HEAD; else git worktree add --detach ../datos; (cd ../datos && git checkout --orphan nueva && git rm -rfq .); fi
+          if [ -f ../datos/oficial.json ]; then cp ../datos/oficial.json data/oficial/banlist-tcg.json; fi
+      - name: Descargar y generar
+        id: generar
+        run: |
+          retry() { for i in 1 2 3; do "$@" && return 0; sleep $((i * 20)); done; return 1; }
+          retry node scripts/banlist.mjs /tmp/aviso.txt
+          retry git clone -q --depth 1 https://github.com/DawnbrandBots/yaml-yugi /tmp/yaml || { rm -rf /tmp/yaml; exit 1; }
+          retry git clone -q --depth 1 https://github.com/DawnbrandBots/yaml-yugi-limit-regulation /tmp/limites || exit 1
+          retry sh scripts/fetch-ygjson.sh /tmp/ygjson
+          node scripts/import.mjs /tmp/yaml /tmp/limites /tmp/ygjson | tail -40
+          node scripts/impresiones.mjs
+          node scripts/validar.mjs ../datos ../estado.json /tmp/aviso.txt
+      - name: Publicar
+        if: always()
+        run: |
+          cd ../datos
+          if [ -f ../estado.json.nuevo ]; then
+            mkdir -p data && rm -f data/p-*.json && cp "$GITHUB_WORKSPACE"/public/data/*.json data/ && cp "$GITHUB_WORKSPACE"/data/oficial/banlist-tcg.json oficial.json
+            git add -A && git commit -qm "Datos $(date -u +%F)"
+            sed -i "s/\"commit\": \"\"/\"commit\": \"$(git rev-parse HEAD)\"/" ../estado.json
+          fi
+          if [ -f ../estado.json ]; then cp ../estado.json estado.json; else echo "{\"revisado\":\"$(date -u +%FT%TZ)\",\"error\":\"La descarga o la generación han fallado. Sigue la última versión válida.\"}" > /tmp/e.json; node -e 'const fs=require("fs");let o={};try{o=JSON.parse(fs.readFileSync("estado.json"))}catch{};fs.writeFileSync("estado.json",JSON.stringify({...o,...JSON.parse(fs.readFileSync("/tmp/e.json"))},null,1))'; fi
+          git add -A && git commit -qm "Comprobación $(date -u +%FT%H:%M)" && git push origin HEAD:datos

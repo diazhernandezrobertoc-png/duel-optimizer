@@ -27,6 +27,10 @@ export function remove(d: Deck, id: number, zone: Zone): Deck {
   return i < 0 ? d : { ...d, [zone]: d[zone].filter((_, j) => j !== i), updated: Date.now() };
 }
 
+/** Cartas que superan su límite, con las copias que hay y las permitidas. */
+export function overLimit(d: Deck, byId: Map<number, Card>): string[] {
+  return [...new Set([...d.main, ...d.extra, ...d.side])].flatMap((id) => { const c = byId.get(id); if (!c) return []; const n = named(d, c), max = limitOf(c); return n > max && (!c.same || id === c.same.find((x) => copies(d, x))) ? [max ? `${displayName(c)}: ${n} copias, permitidas ${max}` : `${displayName(c)} está prohibida`] : []; });
+}
 export function validate(d: Deck, byId: Map<number, Card>): string[] {
   const out: string[] = [];
   if (d.main.length < 40) out.push(`Main Deck con ${d.main.length} cartas (mínimo 40).`);

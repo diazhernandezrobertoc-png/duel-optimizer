@@ -2,6 +2,7 @@
 import { community, Hub } from './community.js';
 import { market, forget } from './market.js';
 import { shopAdmin, program } from './shop.js';
+import { banFile, dataAdmin, dataBase, sync } from './datos.js';
 export { Hub };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
@@ -419,6 +420,7 @@ async function api(request, env, path) {
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
   if (path.startsWith('/api/admin/')) {
     if (!staff) return fail(403, 'Sin permiso.');
+    if (path === '/api/admin/datos') return owner ? dataAdmin(request, env, me, { allow, notify, log }) : fail(403, 'Solo el propietario.');
     if (path === '/api/admin/shops' || path === '/api/admin/shops/config') return owner ? shopAdmin(request, env, me, { allow, notify, log }, path.endsWith('config')) : fail(403, 'Solo el propietario.');
     if (path.startsWith('/api/admin/market/')) return market(request, env, me, { allow, notify, log }, true);
     if (path === '/api/admin/users' && method === 'GET') {
@@ -514,7 +516,8 @@ async function handle(request, env) {
     if (path === '/market' || path === '/mercado') return new Response(null, { status: 302, headers: { location: '/#/mercado' } });
     const file = path === '/' ? '/index.html' : path;
     if (!/^\/(data\/)?[\w.-]+$/.test(file)) return new Response('No encontrado', { status: 404 });
-    const r = await fetch(env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
+    if (file === '/data/ban.json') return await banFile(env);
+    const r = await fetch(file.startsWith('/data/') ? (await dataBase(env)) + file.slice(5) : env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
     if (!r.ok) return new Response('No encontrado', { status: 404 });
     return new Response(r.body, { headers: { 'content-type': TYPES[file.split('.').pop()] ?? 'application/octet-stream', 'cache-control': 'no-cache' } });
   } catch (e) {
@@ -528,4 +531,6 @@ export default {
   async fetch(request, env) {
     return secure(await handle(request, env), new URL(request.url));
   },
+  /** Cada hora: lista oficial y catálogo. */
+  async scheduled(event, env) { await sync(env, { allow, notify, log }, event.scheduledTime); },
 };

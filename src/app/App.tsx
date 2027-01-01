@@ -18,8 +18,15 @@ import { req, type Me } from './session';
 import { useStored, Tabs, Analyzer, Combos, Optimizer, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
-interface Catalog { manifest: Manifest; cards: Card[]; history: { date: string; name: string; from: string; to: string }[]; banlist: { date: string; source: string; mismatches: string[] } }
-const open = (s: Stored): Catalog => ({ manifest: s.manifest, cards: unpack(s.file), history: s.file.history, banlist: s.file.banlist });
+interface Catalog { manifest: Manifest; cards: Card[]; history: { date: string; name: string; from: string; to: string }[]; banlist: { date: string; source: string; mismatches: string[]; checked?: number; ok?: boolean; error?: string } }
+interface Ban { date: string; source: string; checked: number; ok: boolean; error: string; limits: Record<number, number> }
+/** La lista oficial que comprueba el servidor cada hora manda sobre la que venía dentro del catálogo. */
+const open = (s: Stored, ban?: Ban | null): Catalog => {
+  const cards = unpack(s.file); if (!ban || ban.date < s.file.banlist.date) return { manifest: s.manifest, cards, history: s.file.history, banlist: s.file.banlist };
+  for (const c of cards) c.ban = (['Forbidden', 'Limited', 'Semi-Limited'] as const)[ban.limits[c.konamiId ?? -1]] ?? 'Unlimited';
+  return { manifest: s.manifest, cards, history: s.file.history, banlist: { ...s.file.banlist, date: ban.date, source: ban.source, checked: ban.checked, ok: ban.ok, error: ban.error } };
+};
+const latestBan = async () => { const b: Ban | null = await fetch('data/ban.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null); if (b?.limits) await put('lista', b); return b ?? (await get<Ban>('lista')) ?? null; };
 async function downloadCatalog(): Promise<Stored> {
   const get2 = async (u: string) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return r; };
   const manifest: Manifest = await (await get2('data/manifest.json')).json();
@@ -44,6 +51,9 @@ function Art({ c }: { c: Card }) {
     : <div className={`art ph ${c.frame.split('_')[0]}`}><span>{displayName(c)}</span></div>;
 }
 
+/** Legalidad en el Constructor: prohibida, máximo una o máximo dos. No se usa en el Mercado ni en la colección. */
+const BanMark = ({ c, over }: { c: Card; over?: boolean }) => (c.ban === 'Unlimited' && !over ? null : <span className={'banmark ' + c.ban.toLowerCase() + (over ? ' over' : '')} role="img" aria-label={BAN[c.ban] + (over ? '. Sobran copias' : '')}>{c.ban === 'Forbidden' ? <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg> : D.limitOf(c)}</span>);
+
 type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena' | 'market';
 const ICONS: Record<string, string> = { back: 'M15 5l-7 7 7 7', home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
 const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
@@ -51,7 +61,7 @@ const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" heigh
 function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck; onAdd: () => void; onInfo: () => void; extra?: React.ReactNode; children?: React.ReactNode }) {
   const n = D.copies(deck, c.id);
   return <article className="tile">
-    <button className="artbtn" onClick={onInfo} aria-label={'Ver ' + displayName(c)}><Art c={c} /></button>
+    <button className="artbtn" onClick={onInfo} aria-label={'Ver ' + displayName(c)}><Art c={c} /><BanMark c={c} /></button>
     <div className="info">
       <h3>{displayName(c)}</h3>
       <small>{c.nameEs ? c.name : 'Nombre español: pendiente de verificación'}{c.esStatus === 'oficial' && ' · ✓ oficial'}{c.nameEs && c.esStatus === 'pendiente' && ' · nombre pendiente'}</small>
@@ -92,7 +102,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [more, setMore] = useState<'meta' | 'account' | 'set'>('account');
   const [status, setStatus] = useState('Cargando…');
   const [items, setItems] = useState<Item[]>([]);
-  const [newer, setNewer] = useState('');
+  const [alerts, setAlerts] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
   const [info, setInfo] = useState<Card>();
   const [src, setSrc] = useState<Card>();
@@ -105,6 +115,14 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const back = () => { if (tab === 'market' && inner.current?.()) return; const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
 
   const byId = useMemo(() => new Map((cat?.cards ?? []).map((c) => [c.id, c])), [cat]);
+  // Al cambiar los datos: pasa los números provisionales al definitivo y avisa de los mazos que dejan de ser legales.
+  useEffect(() => { if (!cat || !decks.length) return; (async () => {
+    const alias = new Map<number, number>(); for (const c of cat.cards) for (const a of c.altIds) if (a >= 900000000 && !byId.has(a)) alias.set(a, c.id);
+    const fix = (l: number[]) => l.map((id) => alias.get(id) ?? id); if (alias.size && decks.some((d) => [...d.main, ...d.extra, ...d.side].some((id) => alias.has(id)))) return setDecks(decks.map((d) => ({ ...d, main: fix(d.main), extra: fix(d.extra), side: fix(d.side) })));
+    const bad = Object.fromEntries(decks.map((d) => [d.id, D.overLimit(d, byId)])), seen = await get<{ date: string; bad: Record<string, string[]> }>('legalidad');
+    if (seen && seen.date !== cat.banlist.date) setAlerts(decks.flatMap((d) => { const extra = bad[d.id].filter((x) => !(seen.bad[d.id] ?? []).includes(x)); return extra.length ? [`«${d.name}»: ${extra.join('; ')}.`] : []; }));
+    await put('legalidad', { date: cat.banlist.date, bad });
+  })(); }, [cat, decks]);
   const deck = decks.find((d) => d.id === cur) ?? decks[0];
 
   useEffect(() => { (async () => {
@@ -122,9 +140,10 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       setItems((await get<Item[]>('compra')) ?? []);
       const stored = await get<Stored>('catalogo');
       if (!stored) return void sync();
-      setCat(open(stored)); setStatus('');
+      setCat(open(stored, await get<Ban>('lista'))); setStatus('');
+      const old = await get<Ban>('lista'), ban = await latestBan(); if (ban && (ban.date !== old?.date || ban.checked !== old?.checked)) setCat(open(stored, ban));
       const latest: Manifest | null = await fetch('data/manifest.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (latest && latest.version !== stored.manifest.version) setNewer(latest.version);
+      if (latest && latest.version !== stored.manifest.version) sync(true); // en segundo plano, sin interrumpir
     } catch { setStatus('No se puede usar el almacenamiento del navegador (¿modo privado?).'); }
   })(); }, []);
   // Llegan datos de otro dispositivo: se vuelven a leer.
@@ -139,18 +158,18 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   useEffect(() => { if (ready.current) put('decks', decks).catch(() => setMsg('No se pudo guardar el mazo.')); }, [decks]);
   useEffect(() => { if (ready.current) put('compra', items).catch(() => setMsg('No se pudo guardar la lista de compra.')); }, [items]);
 
-  async function sync() {
-    setStatus('Descargando catálogo…');
+  async function sync(quiet = false) {
+    if (!quiet) setStatus('Descargando catálogo…');
     try {
       const next = await downloadCatalog(), prev = await get<Stored>('catalogo');
       if (prev && prev.manifest.version !== next.manifest.version) await put('catalogo_anterior', prev);
-      await put('catalogo', next); setCat(open(next)); setNewer(''); setStatus('');
-    } catch (e) { setStatus(''); setMsg('No se pudo cargar el catálogo: ' + (e as Error).message); }
+      await put('catalogo', next); setCat(open(next, await latestBan())); setStatus('');
+    } catch (e) { if (quiet) return; setStatus(''); setMsg('No se pudo cargar el catálogo: ' + (e as Error).message); }
   }
   async function rollback() {
     const prev = await get<Stored>('catalogo_anterior'), now = await get<Stored>('catalogo');
     if (!prev || !now) return setMsg('No hay ninguna versión anterior guardada.');
-    await put('catalogo', prev); await put('catalogo_anterior', now); setCat(open(prev)); setMsg(`Restaurada la versión ${prev.manifest.version}.`);
+    await put('catalogo', prev); await put('catalogo_anterior', now); setCat(open(prev, await get<Ban>('lista'))); setMsg(`Restaurada la versión ${prev.manifest.version}.`);
   }
   const buy = (list: Omit<Item, 'key' | 'done'>[]) => {
     setItems((all) => {
@@ -194,7 +213,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {status && <p className="notice">{status}</p>}
       {msg && <button className="notice" onClick={() => setMsg('')}>{msg} ✕</button>}
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
-      {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
+      {!!alerts.length && <section className="notice legal" role="status"><b>La lista TCG ha cambiado y afecta a tus mazos</b>{alerts.map((a) => <p key={a}>{a}</p>)}<button onClick={() => setAlerts([])}>Entendido</button></section>}
       {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
       {tab === 'home' && <Footer />}
       {tab === 'community' && <Social byId={byId} decks={decks} exit={back} room={room} market={(name) => openMarket(name ? { v: 'seller', name } : undefined)} openShared={(s) => {
@@ -203,7 +222,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`);
       }} />}
       {tab === 'admin' && me.user.role !== 'user' && <Admin me={me} cards={cat?.cards ?? []} deck={deck} reload={reload} />}
-      {tab === 'deck' && <Builder {...common} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
+      {tab === 'deck' && <Builder {...common} ban={cat?.banlist} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
         create={(d) => { setDecks([{ ...d, updated: Date.now() }, ...decks]); setCur(d.id); }}
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
@@ -242,7 +261,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         <a href={cardmarketUrl(info.name)} target="_blank" rel="noreferrer">Cardmarket</a>
         {info.konamiId && <a href={info.esSource ?? `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${info.konamiId}&request_locale=es`} target="_blank" rel="noreferrer">Konami</a>}
       </div>
-      {info.altIds.length > 0 && <div className="cards">{info.altIds.map((id) => <img key={id} className="art" loading="lazy" alt="Ilustración alternativa" src={`img/${id}.jpg`} onError={(e) => e.currentTarget.remove()} />)}</div>}
+      {info.altIds.some((id) => id < 900000000) && <div className="cards">{info.altIds.filter((id) => id < 900000000).map((id) => <img key={id} className="art" loading="lazy" alt="Ilustración alternativa" src={`img/${id}.jpg`} onError={(e) => e.currentTarget.remove()} />)}</div>}
       <Prints key={info.id} card={info} buy={buy} />
     </div></div>}
   </>;
@@ -290,7 +309,7 @@ function Shopping({ items, setItems, byId, deck, buy }: { items: Item[]; setItem
 
 type Common = { deck: Deck; onAdd: (c: Card, z?: Zone) => void; onInfo: (c: Card) => void };
 
-function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, del, setMsg }: Common & { cards: Card[]; byId: Map<number, Card>; update: (d: Deck) => void; explore: (c: Card) => void; create: (d: Deck) => void; del: () => void; setMsg: (s: string) => void }) {
+function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, del, setMsg, ban }: Common & { ban?: Catalog['banlist']; cards: Card[]; byId: Map<number, Card>; update: (d: Deck) => void; explore: (c: Card) => void; create: (d: Deck) => void; del: () => void; setMsg: (s: string) => void }) {
   const [f, setF] = useState<Filters>({});
   const active = Object.values(f).some((v) => v !== undefined && v !== '');
   const [mine, setMine] = useState<Set<number>>();
@@ -314,7 +333,7 @@ function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, de
     </div></details>
     <label className="line"><input type="checkbox" checked={!!mine} onChange={async (e) => setMine(e.target.checked ? new Set(((await get<{ id: number; qty: number }[]>('coleccion')) ?? []).filter((o) => o.qty > 0).map((o) => o.id)) : undefined)} /> Mostrar solamente cartas que tengo</label>
     {(active || mine) && (results.length ? <div className="gallery">{results.map((c) => <figure key={c.id}>
-      <button className="artbtn" aria-label={'Ver ' + displayName(c)} onClick={() => onInfo(c)}><Art c={c} />{D.copies(deck, c.id) > 0 && <em>{D.copies(deck, c.id)}</em>}{c.ban !== 'Unlimited' && <u>{c.ban === 'Forbidden' ? '⊘' : c.ban === 'Limited' ? '1' : '2'}</u>}</button>
+      <button className="artbtn" aria-label={'Ver ' + displayName(c)} onClick={() => onInfo(c)}><Art c={c} />{D.copies(deck, c.id) > 0 && <em>{D.copies(deck, c.id)}</em>}<BanMark c={c} /></button>
       <figcaption>{displayName(c)}</figcaption>
       <div className="row"><button className="gold" aria-label={'Añadir ' + displayName(c)} disabled={!!D.addError(deck, c, D.zoneFor(c))} onClick={() => onAdd(c)}>+</button><button aria-label={'Relacionadas con ' + displayName(c)} onClick={() => explore(c)}><Icon k="rel" /></button></div>
     </figure>)}</div> : <p>Sin resultados.</p>)}
@@ -334,13 +353,13 @@ function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, de
         try { await navigator.clipboard.writeText(url); setMsg('Enlace copiado. Quien lo abra recibe una copia.'); } catch { prompt('Copia el enlace', url); } }}>Compartir</button>
       <button className="warn" onClick={del}>Borrar</button>
     </div>
-    {!!cards.length && <div className={problems.length ? 'notice' : 'notice ok'}>{problems.length ? problems.map((p) => <div key={p}>{p}</div>) : 'Cumple tamaños y límites de la banlist sincronizada.'}</div>}
+    {!!cards.length && <div className={problems.length ? 'notice' : 'notice ok'}>{problems.length ? problems.map((p) => <div key={p}>{p}</div>) : 'Cumple los tamaños y los límites.'}<small className="listused">{ban && `Lista TCG Europa en vigor desde el ${ban.date.split('-').reverse().join('/')}.${ban.ok === false ? ' Ahora no se puede comprobar si hay otra más nueva.' : ''}`}</small></div>}
     {!!deck.main.length && <div className="mix" aria-label="Composición del Main Deck">{(['monster', 'spell', 'trap'] as const).map((k) => { const n = deck.main.filter((id) => byId.get(id) && kind(byId.get(id)!) === k).length; return n ? <span key={k} className={k} style={{ flex: n }}>{n} {{ monster: 'monstruos', spell: 'mágicas', trap: 'trampas' }[k]}</span> : null; })}</div>}
     {(['main', 'extra', 'side'] as Zone[]).map((z) => <section key={z}><h2>{z.toUpperCase()} DECK <small>{deck[z].length}</small></h2>
       {!deck[z].length && <p><small>Vacío.</small></p>}
       <div className="cards">{[...new Set(deck[z])].map((id) => { const c = byId.get(id); const n = deck[z].filter((x) => x === id).length;
         return <div key={id} className="mini">
-          <button className="artbtn" onClick={() => c && onInfo(c)}>{c ? <Art c={c} /> : <div className="art ph">{id}</div>}</button>
+          <button className="artbtn" onClick={() => c && onInfo(c)}>{c ? <><Art c={c} /><BanMark c={c} over={D.named(deck, c) > D.limitOf(c)} /></> : <div className="art ph">{id}</div>}</button>
           <div className="row"><button aria-label="Quitar" onClick={() => update(D.remove(deck, id, z))}>−</button><b>{n}</b>
             <button aria-label="Añadir" disabled={!c || !!D.addError(deck, c, z)} onClick={() => c && onAdd(c, z)}>+</button></div>
         </div>; })}</div></section>)}
@@ -425,9 +444,9 @@ function Settings({ cat, sync, rollback }: { cat?: Catalog; sync: () => void; ro
     <section className="panel"><h2>Catálogo y legalidad</h2>
       {cat && <><p>{cat.cards.length} cartas · versión {cat.manifest.version}</p>
         <p><small>Datos de yaml-yugi del {new Date(cat.manifest.sourceDate).toLocaleDateString('es-ES')}, importados el {new Date(cat.manifest.imported).toLocaleDateString('es-ES')}.</small></p>
-        <p><small>Banlist TCG en vigor desde {cat.banlist.date}, contrastada con la <a href={cat.banlist.source} target="_blank" rel="noreferrer">lista oficial</a>: {cat.banlist.mismatches.length} discrepancias.</small></p></>}
+        <p><small>Lista TCG Europa en vigor desde {cat.banlist.date.split('-').reverse().join('/')}, de la <a href={cat.banlist.source} target="_blank" rel="noreferrer">web oficial de Konami</a>.{cat.banlist.checked ? ` Última comprobación: ${new Date(cat.banlist.checked).toLocaleString('es-ES')}.` : ''}</small></p>{cat.banlist.ok === false && <p className="warn">Hay un problema al comprobar la lista. Se usa la última válida.</p>}<p className="mute">Las cartas, las impresiones y la lista se actualizan solas.</p></>}
       <p><small>Cardmarket, ilustraciones y contraste de nombres: <a href="https://github.com/ArthurG-data/ygjson" target="_blank" rel="noreferrer">YGJSON</a> {cat?.manifest.ygjson}, datos bajo CC BY 4.0, adaptados. Proyecto no afiliado a Konami.</small></p>
-      <div className="row wrap"><button className="gold" onClick={sync}>Actualizar</button><button onClick={rollback}>Versión anterior</button></div>
+      <div className="row wrap"><button className="gold" onClick={() => sync()}>Actualizar</button><button onClick={rollback}>Versión anterior</button></div>
       <details><summary>Historial de cambios</summary>{cat?.history.slice(0, 80).map((h, i) => <p key={i}><small>{h.date} · {h.name}: {h.from} → {h.to}</small></p>)}</details>
     </section>
     <section className="panel"><h2>Instalar en el móvil</h2>
