@@ -5,7 +5,7 @@ const { DatabaseSync } = require('node:sqlite');
 (async () => {
   const worker = (await import('../server/worker.js')).default;
   const db = new DatabaseSync(':memory:'); db.exec(fs.readFileSync('server/schema.sql', 'utf8') + fs.readFileSync('server/community.sql', 'utf8'));
-  const DB = { prepare: (q) => { let a = []; const s = { bind: (...x) => { a = x.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return s; }, first: async () => db.prepare(q).get(...a) ?? null, all: async () => ({ results: db.prepare(q).all(...a) }), run: async () => db.prepare(q).run(...a) }; return s; } };
+  const DB = { prepare: (q) => { let a = []; const s = { bind: (...x) => { a = x.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return s; }, first: async () => db.prepare(q).get(...a) ?? null, all: async () => ({ results: db.prepare(q).all(...a) }), run: async () => db.prepare(q).run(...a) }; return s; }, batch: async (l) => { const o = []; for (const x of l) o.push(await x.run()); return o; } };
   let pool;
   const env = { DB, TURNSTILE_SITEKEY: 'prueba', TURNSTILE_SECRET: 'prueba', SRC_BASE: 'https://src.test', OWNER_CODE_HASH: require('crypto').createHash('sha256').update('CODIGO').digest('hex'), AI: { run: async (_m, x) => { pool = x.messages[1].content.split('CANDIDATAS:\n')[1].split('\n')[0].split(' | ')[0]; return { response: JSON.stringify([{ add: +pool, remove: null, qty: 1, reason: 'PRUEBA' }]) }; } } };
   const types = { jpg: 'image/jpeg' };
@@ -172,7 +172,7 @@ const { DatabaseSync } = require('node:sqlite');
   await p.locator('nav').getByRole('button', { name: 'Mazo' }).click();
   assert.deepStrictEqual([...p.errors, ...q.errors, ...u.errors, ...vis.errors], []);
   await vis.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await vis.getByText('Borrar mi cuenta').first().click(); await vis.getByLabel('Contraseña para borrar la cuenta').fill('clave-segura'); await vis.screenshot({ path: '/tmp/del.png' }); const antes = db.prepare('select count(*) n from users').get().n;
-  await vis.getByRole('button', { name: 'Borrar mi cuenta' }).click(); await vis.getByRole('link', { name: 'Crear cuenta gratis' }).waitFor(); assert.strictEqual(db.prepare('select count(*) n from users').get().n, antes - 1);
+  vis.removeAllListeners('dialog'); vis.on('dialog', (d) => d.accept()); await vis.getByRole('button', { name: 'Borrar mi cuenta' }).click(); await vis.getByRole('link', { name: 'Crear cuenta gratis' }).waitFor(); assert.strictEqual(db.prepare('select count(*) n from users').get().n, antes - 1);
   assert.deepStrictEqual(csp, []); console.log('E2E completo OK');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500); srv.closeAllConnections(); srv.close();
   await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' }); console.log('Sin conexión OK');
