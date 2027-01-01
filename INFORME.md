@@ -101,3 +101,14 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - Los usuarios normales entran al registrarse, sin caducidad. El propietario puede suspender, bloquear, poner fechas o cerrar el registro.
 - Turnstile en el registro (TURNSTILE_SITEKEY y secreto TURNSTILE_SECRET). Límite de 5 altas por conexión y 300 en total al día.
 - Pendiente: política de privacidad, condiciones y borrado de cuenta.
+
+## Portada, identidad oficial y novedades (01-01-2027)
+
+Implementado: portada pública con siete áreas bloqueadas, ventana de acceso, panel de inicio, novedades públicas con gestión completa, páginas legales, iconos y pantallas de arranque.
+- Recursos: brand/ (originales) y scripts/marca.py (genera public/; solo recorta y reduce).
+- Archivos: Landing.tsx, News.tsx, Pages.tsx, sections.tsx (nuevos); Auth, App, Home, Admin, session; server/worker.js; public/*.
+- Base de datos: server/migracion-novedades.sql (añade columnas a news) y tabla media en la base de imágenes.
+- En preparación, sin pantalla propia: DUEL ARENA, Reglas y Jueces, Torneos.
+- AI Optimizer funciona con reglas y listas del meta, no con un modelo de IA.
+- Pendiente del propietario: titular y contacto público (Administración > Ajustes) y revisión legal de los textos.
+- Pendiente: borrado de cuenta desde la app y verificación de correo.

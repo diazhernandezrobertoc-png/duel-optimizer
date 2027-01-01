@@ -2,13 +2,25 @@ import React, { useEffect, useRef, useState } from 'react';
 import { req, stretch, day, type Me } from './session';
 import { setUser } from './db';
 import { syncNow, startSync } from './sync';
+import { Landing } from './Landing';
+import { Page, PAGES, type PageId } from './Pages';
 
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('do_me') ?? 'null') as Me | null; } catch { return null; } }, set: (v: Me | null) => { try { v ? localStorage.setItem('do_me', JSON.stringify(v)) : localStorage.removeItem('do_me'); } catch {} } };
 
 const soon = (p: Promise<unknown>) => Promise.race([p, new Promise((ok) => setTimeout(ok, 6000))]);
 export async function logout() { await soon(syncNow()); await req('api/logout', 'POST', {}); store.set(null); location.reload(); }
 
-const Logo = () => <div className="logo"><svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true"><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="none" stroke="#e8c15a" strokeWidth="2.5" /><path d="M24 12l9 12-9 12-9-12z" fill="#e8c15a" /></svg><h1>DUEL <b>OPTIMIZER</b></h1></div>;
+const Logo = () => <div className="logo"><img src="brand-logo.png" alt="DUEL OPTIMIZER" width="1100" height="356" /></div>;
+
+/* Un enlace de mazo compartido no se pierde mientras la persona se registra. */
+try { if (location.hash.startsWith('#mazo=')) localStorage.setItem('duel-mazo', location.hash); } catch { /* sin almacenamiento */ }
+const route = () => (location.hash.startsWith('#/') ? location.hash.slice(2) : '');
+const home = () => { history.replaceState(null, '', location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); };
+function useRoute() {
+  const [r, set] = useState(route);
+  useEffect(() => { const f = () => { set(route()); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
+  return r;
+}
 
 /** Comprobación «no soy un robot» de Cloudflare. El script solo se carga al registrarse. */
 function Captcha({ sitekey, onToken }: { sitekey: string; onToken: (t: string) => void }) {
@@ -28,8 +40,8 @@ function Captcha({ sitekey, onToken }: { sitekey: string; onToken: (t: string) =
   return <div ref={box} />;
 }
 
-function Login({ onDone }: { onDone: () => void }) {
-  const [signup, setSignup] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [recover, setRecover] = useState(false);
+function Login({ onDone, start }: { onDone: () => unknown; start: boolean }) {
+  const [signup, setSignup] = useState(start), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [recover, setRecover] = useState(false);
   const [sitekey, setSitekey] = useState(''), [captcha, setCaptcha] = useState(''), [round, setRound] = useState(0);
   useEffect(() => { req('api/config').then((r) => r.status === 200 && setSitekey(r.j.turnstile)); }, []);
   const send = async (e: React.FormEvent) => {
@@ -38,9 +50,9 @@ function Login({ onDone }: { onDone: () => void }) {
     setBusy(true); setMsg('');
     const r = await req(recover ? 'api/recover' : signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(recover || (signup && owner) ? { code } : {}), ...(signup ? { captcha } : {}) });
     setBusy(false);
-    if (r.status === 200) onDone(); else { setMsg(r.j.error); setRound(round + 1); } // cada comprobación sirve una sola vez
+    if (r.status === 200) { await onDone(); home(); } else { setMsg(r.j.error); setRound(round + 1); } // cada comprobación sirve una sola vez
   };
-  return <div className="auth"><form onSubmit={send}><Logo />
+  return <div className="auth"><form onSubmit={send}><a className="back" href="#/">← Volver a la portada</a><Logo />
     <h2>{recover ? 'Recuperar contraseña' : signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
     <label>Correo o usuario anterior<input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
     {recover && <label>Código de recuperación<input autoCapitalize="none" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} /></label>}
@@ -49,9 +61,10 @@ function Login({ onDone }: { onDone: () => void }) {
     {signup && sitekey && <Captcha key={round} sitekey={sitekey} onToken={setCaptcha} />}
     {msg && <p role="alert" className="warn">{msg}</p>}
     <button className="gold big" disabled={busy || (signup && !!sitekey && !captcha)}>{busy ? 'Un momento…' : recover ? 'Cambiar y entrar' : signup ? 'Registrarme' : 'Entrar'}</button>
-    {!recover && <button type="button" className="wide" onClick={() => { setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>}
+    {!recover && <button type="button" className="wide" onClick={() => { history.replaceState(null, '', signup ? '#/entrar' : '#/registro'); setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>}
     {!signup && <button type="button" className="link" onClick={() => { setRecover(!recover); setCode(''); setMsg(''); }}>{recover ? 'Volver' : 'He olvidado mi contraseña'}</button>}
     {signup && <button type="button" className="link" onClick={() => setOwner(!owner)}>{owner ? 'No tengo código' : 'Soy el propietario'}</button>}
+    {signup && <p className="mute">Al registrarte aceptas las <a className="inline" href="#/condiciones">condiciones de uso</a> y la <a className="inline" href="#/privacidad">política de privacidad</a>. Necesitas tener 14 años o permiso de tu padre, madre o tutor.</p>}
     <p className="mute">El registro es gratuito y entras al momento. Tus mazos se guardan en tu cuenta en la nube y el administrador puede acceder a esos datos. Si olvidas la contraseña, usa tu código de recuperación o pide una temporal al administrador.</p>
   </form></div>;
 }
@@ -73,6 +86,8 @@ function Blocked({ me, reload }: { me: Me; reload: () => void }) {
 
 export function Gate({ children }: { children: (me: Me, reload: () => void) => React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(), [offline, setOffline] = useState(false);
+  const path = useRoute(), base = useRef(path in PAGES ? '' : path);
+  if (!(path in PAGES)) base.current = path; // al abrir una página legal no se pierde lo que había debajo
   const load = async () => {
     const r = await req('api/me');
     if (r.status === 200) {
@@ -88,9 +103,14 @@ export function Gate({ children }: { children: (me: Me, reload: () => void) => R
     setOffline(true);
   };
   useEffect(() => { load(); const f = () => document.visibilityState === 'visible' && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
-  if (offline && !me) return <div className="auth"><div className="box"><Logo /><p>No hay conexión con el servidor.</p><button className="gold big" onClick={load}>Reintentar</button></div></div>;
-  if (me === undefined) return <div className="auth"><div className="box"><Logo /></div></div>;
-  if (!me) return <Login onDone={load} />;
-  if (me.user.state !== 'active') return <Blocked me={me} reload={load} />;
-  return <React.Fragment key={me.user.id}>{children(me, load)}</React.Fragment>;
+  // Las páginas legales se abren encima, con sesión o sin ella.
+  const back = () => { history.replaceState(null, '', base.current ? '#/' + base.current : location.pathname); dispatchEvent(new HashChangeEvent('hashchange')); };
+  const page = path in PAGES ? <Page id={path as PageId} close={back} /> : null;
+  let view: React.ReactNode;
+  if (offline && !me) view = <div className="auth"><div className="box"><Logo /><p>No hay conexión con el servidor.</p><button className="gold big" onClick={load}>Reintentar</button></div></div>;
+  else if (me === undefined) view = <div className="auth"><div className="box"><Logo /></div></div>;
+  else if (!me) view = base.current === 'entrar' || base.current === 'registro' ? <Login key={base.current} start={base.current === 'registro'} onDone={load} /> : <Landing />;
+  else if (me.user.state !== 'active') view = <Blocked me={me} reload={load} />;
+  else view = <React.Fragment key={me.user.id}>{children(me, load)}</React.Fragment>;
+  return <>{view}{page}</>;
 }

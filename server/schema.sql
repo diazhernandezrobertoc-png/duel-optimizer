@@ -6,5 +6,6 @@ create table if not exists images (id integer primary key, body blob not null);
 create table if not exists limits (k text primary key, n integer not null);
 create table if not exists events (id integer primary key autoincrement, ts integer not null, actor text, target text, action text, detail text);
 create table if not exists notifications (id integer primary key autoincrement, user_id text not null, ts integer not null, text text not null, seen integer not null default 0);
-create table if not exists news (id integer primary key autoincrement, ts integer not null, title text not null, body text);
+create table if not exists news (id integer primary key autoincrement, ts integer not null, title text not null, body text, category text not null default 'Comunicados', link text not null default '', image integer, draft integer not null default 0, publish_at integer, retire_at integer, pinned integer not null default 0);
+create table if not exists media (id integer primary key autoincrement, body blob not null, created integer);
 create table if not exists settings (k text primary key, v text);

@@ -1,7 +1,7 @@
 // Worker independiente "duel-optimizer": archivos, imágenes, cuentas con aprobación, administración y Claude.
 import { community, Hub } from './community.js';
 export { Hub };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 const fail = (status, error) => json({ error }, status);
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -115,6 +115,8 @@ const startSession = async (env, u) => {
   const token = random();
   await run(env, 'insert into sessions(token_hash, user_id, expires) values(?,?,?)', await sha(token), u.id, Date.now() + 90 * DAY);
   await run(env, 'delete from sessions where expires <= ?', Date.now());
+  // Los contadores de intentos llevan la dirección IP: solo se conservan hasta el día siguiente.
+  await run(env, "delete from limits where (k like 'auth:%' or k like 'alta:%') and cast(substr(k, -5) as integer) < ?", Math.floor(Date.now() / DAY) - 1);
   return json({ user: pub(u) }, 200, setCookie(token, 90 * 86400));
 };
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -155,6 +157,59 @@ async function claude(request, env) {
   return json({ content: out.content, stop_reason: out.stop_reason });
 }
 
+/* Novedades: lo publicado se ve sin cuenta; borradores, programadas y retiradas solo las ve la administración. */
+const CATEGORIES = ['Actualizaciones', 'Nuevas funciones', 'Noticias TCG', 'Cartas y productos', 'Torneos', 'Eventos de tiendas', 'Comunicados'];
+const VISIBLE = 'draft = 0 and (publish_at is null or publish_at <= ?) and (retire_at is null or retire_at > ?)';
+const COLS = 'id, coalesce(publish_at, ts) as ts, title, body, category, link, image, pinned';
+const published = (env, max) => many(env, `select ${COLS} from news where ${VISIBLE} order by pinned desc, coalesce(publish_at, ts) desc, id desc limit ${max}`, Date.now(), Date.now());
+const media = (env) => env.IMG ?? env.DB;
+
+async function saveNews(env, me, b) {
+  const drop = async (image) => { if (image && !(await one(env, 'select 1 as x from news where image = ?', image))) await media(env).prepare('delete from media where id = ?').bind(image).run(); };
+  if (b.remove) {
+    const old = await one(env, 'select image from news where id = ?', Number(b.remove));
+    await run(env, 'delete from news where id = ?', Number(b.remove));
+    await drop(old?.image);
+    await log(env, me.name, '', 'news', 'borrada');
+    return json({ ok: true });
+  }
+  const title = String(b.title ?? '').trim().slice(0, 120), link = String(b.link ?? '').trim().slice(0, 500);
+  if (!title) return fail(400, 'Falta el título.');
+  if (link && !/^https?:\/\/[^\s]+$/i.test(link)) return fail(400, 'El enlace debe empezar por https://');
+  const when = (v) => (Number.isFinite(v) && v > 0 ? Math.round(v) : null);
+  const publish = when(b.publish_at), retire = when(b.retire_at);
+  if (retire && retire <= (publish ?? Date.now())) return fail(400, 'La fecha de retirada debe ser posterior a la de publicación.');
+  const old = b.id ? await one(env, 'select image from news where id = ?', Number(b.id)) : null;
+  if (b.id && !old) return fail(404, 'Esa publicación ya no existe.');
+  let image = old?.image ?? null;
+  if (b.removeImage) image = null;
+  if (b.upload) {
+    const m = String(b.upload).match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) return fail(400, 'Imagen no válida.');
+    const bytes = Uint8Array.from(atob(m[1]), (c) => c.charCodeAt(0));
+    if (bytes.length > 600000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return fail(400, 'La imagen no es válida o pesa demasiado.');
+    image = (await media(env).prepare('insert into media(body, created) values(?,?) returning id').bind(bytes.buffer, Date.now()).first()).id;
+  }
+  const values = [title, String(b.text ?? '').trim().slice(0, 4000), CATEGORIES.includes(b.category) ? b.category : 'Comunicados', link, image, b.draft ? 1 : 0, publish, retire, b.pinned ? 1 : 0];
+  if (b.id) await run(env, 'update news set title = ?, body = ?, category = ?, link = ?, image = ?, draft = ?, publish_at = ?, retire_at = ?, pinned = ? where id = ?', ...values, Number(b.id));
+  else await run(env, 'insert into news(title, body, category, link, image, draft, publish_at, retire_at, pinned, ts) values(?,?,?,?,?,?,?,?,?,?)', ...values, Date.now());
+  if (old?.image && old.image !== image) await drop(old.image);
+  await log(env, me.name, '', 'news', title.slice(0, 60));
+  return json({ ok: true });
+}
+
+/** La imagen de una novedad solo es pública si la novedad lo es. */
+async function picture(request, env, id) {
+  const open = await one(env, `select 1 as x from news where image = ? and ${VISIBLE}`, id, Date.now(), Date.now());
+  if (!open) {
+    const u = await userOf(request, env);
+    if (!u || !(u.role === 'owner' || (u.role === 'admin' && stateOf(u) === 'active'))) return new Response('No encontrada', { status: 404 });
+  }
+  const row = await media(env).prepare('select body from media where id = ?').bind(id).first();
+  if (!row) return new Response('No encontrada', { status: 404 });
+  return new Response(new Uint8Array(row.body), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' } });
+}
+
 async function api(request, env, path) {
   const method = request.method, url = new URL(request.url);
   // Otro sitio no puede usar tu sesión: los cambios solo se aceptan desde la propia app.
@@ -163,7 +218,8 @@ async function api(request, env, path) {
   const body = async () => { const t = await request.text(); if (t.length > 900000) throw new Error('grande'); return JSON.parse(t || '{}'); };
 
   // Lo que la pantalla de acceso necesita saber antes de iniciar sesión.
-  if (path === '/api/config' && method === 'GET') return json({ turnstile: env.TURNSTILE_SITEKEY ?? '', registro: (await setting(env, 'registro', '1')) === '1' });
+  if (path === '/api/config' && method === 'GET') return json({ turnstile: env.TURNSTILE_SITEKEY ?? '', registro: (await setting(env, 'registro', '1')) === '1', titular: await setting(env, 'titular', ''), contacto: await setting(env, 'contacto', '') });
+  if (path === '/api/news' && method === 'GET') return json({ news: await published(env, 30) });
 
   if ((path === '/api/register' || path === '/api/login') && method === 'POST') {
     if (!(await allow(env, 'auth:' + ip, 30))) return fail(429, 'Demasiados intentos. Prueba mañana.');
@@ -237,7 +293,7 @@ async function api(request, env, path) {
       recovery: !!(await setting(env, 'rec:' + me.id, '')),
       greeting: JSON.parse(await setting(env, 'saludo:' + me.id, '{}')),
       notifications: await many(env, 'select id, ts, text, seen from notifications where user_id = ? order by id desc limit 20', me.id),
-      news: stateOf(me) === 'active' ? await many(env, 'select id, ts, title, body from news order by id desc limit 10') : [],
+      news: stateOf(me) === 'active' ? await published(env, 10) : [],
       pending: staff ? (await one(env, "select count(*) as n from users where status = 'pending' and role = 'user'")).n : 0,
     });
   }
@@ -301,23 +357,23 @@ async function api(request, env, path) {
         sessions: (await one(env, 'select count(distinct user_id) as n from sessions where expires > ?', Date.now())).n,
       });
     }
-    if (path === '/api/admin/news' && method === 'POST') {
-      const { title, text, remove } = await body();
-      if (remove) await run(env, 'delete from news where id = ?', Number(remove));
-      else if (!String(title ?? '').trim()) return fail(400, 'Falta el título.');
-      else await run(env, 'insert into news(ts, title, body) values(?,?,?)', Date.now(), String(title).slice(0, 120), String(text ?? '').slice(0, 2000));
-      await log(env, me.name, '', 'news', remove ? 'borrada' : String(title).slice(0, 60));
-      return json({ ok: true });
+    if (path === '/api/admin/news') {
+      if (method === 'GET') return json({ categories: CATEGORIES, news: await many(env, 'select id, ts, title, body, category, link, image, draft, publish_at, retire_at, pinned from news order by id desc limit 200') });
+      if (method === 'POST') {
+        const t = await request.text();
+        if (t.length > 900000) return fail(413, 'La imagen pesa demasiado.');
+        return saveNews(env, me, JSON.parse(t));
+      }
     }
     if (path === '/api/admin/settings') {
       if (!owner) return fail(403, 'Solo el propietario.');
       if (method === 'POST') {
         const b = await body();
-        for (const [k, v] of [['registro', b.registro ? '1' : '0'], ['contacto', String(b.contacto ?? '').slice(0, 200)]])
+        for (const [k, v] of [['registro', b.registro ? '1' : '0'], ['contacto', String(b.contacto ?? '').slice(0, 200)], ['titular', String(b.titular ?? '').slice(0, 120)]])
           await run(env, 'insert into settings(k, v) values(?,?) on conflict(k) do update set v = excluded.v', k, v);
         await log(env, me.name, '', 'settings');
       }
-      return json({ registro: (await setting(env, 'registro', '1')) === '1', contacto: await setting(env, 'contacto', '') });
+      return json({ registro: (await setting(env, 'registro', '1')) === '1', contacto: await setting(env, 'contacto', ''), titular: await setting(env, 'titular', '') });
     }
   }
   return fail(404, 'No existe.');
@@ -367,6 +423,8 @@ async function handle(request, env) {
       const u = await userOf(request, env);
       if (!u || stateOf(u) !== 'active') return fail(u ? 403 : 401, 'Sin acceso.');
     }
+    const p = path.match(/^\/media\/(\d{1,10})\.jpg$/);
+    if (p) return await picture(request, env, Number(p[1]));
     const m = path.match(/^\/img\/(\d{1,10})\.jpg$/);
     if (m) return await image(env, Number(m[1]));
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('No permitido', { status: 405 });

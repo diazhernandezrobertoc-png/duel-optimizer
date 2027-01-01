@@ -17,7 +17,7 @@ const { DatabaseSync } = require('node:sqlite');
     r.writeHead(res.status, Object.fromEntries(res.headers)); r.end(Buffer.from(await res.arrayBuffer())); }).listen(8124);
   const b = await chromium.launch(), dev = { ...devices['iPhone 13'], defaultBrowserType: undefined };
   const csp = [];
-  const page = async () => { const ctx = await b.newContext({ ...dev }); await ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.turnstile={render:(el,o)=>{el.textContent='No soy un robot';setTimeout(()=>o.callback('ok'),50);return 1},remove(){}}" })); const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text())); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
+  const page = async () => { const ctx = await b.newContext({ ...dev }); await ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.turnstile={render:(el,o)=>{el.textContent='No soy un robot';setTimeout(()=>o.callback('ok'),50);return 1},remove(){}}" })); const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text())); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/#/entrar'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
   const signup = async (p, mail, code) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo o usuario anterior').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
     if (code) { await p.getByRole('button', { name: 'Soy el propietario' }).click(); await p.getByLabel('Código de propietario').fill(code); } await p.getByRole('button', { name: 'Registrarme' }).click(); };
   const enter = async (p) => { await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByPlaceholder('Buscar carta por nombre…').waitFor(); await p.getByText('Descargando catálogo…').waitFor({ state: 'detached' }); };
@@ -68,7 +68,7 @@ const { DatabaseSync } = require('node:sqlite');
   await q.getByPlaceholder('Tu contraseña actual').fill('clave-segura'); await q.getByRole('button', { name: 'Crear código' }).click();
   const rec = await q.locator('.code').textContent();
   const z = await page(); await z.getByRole('button', { name: 'He olvidado mi contraseña' }).click(); await z.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await z.getByLabel('Código de recuperación').fill(rec); await z.getByLabel('Contraseña nueva (mínimo 8)').fill('clave-nueva-2'); await z.getByRole('button', { name: 'Cambiar y entrar' }).click(); await z.getByText('Herramientas').waitFor();
-  await p.reload(); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); await p.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-nueva-2'); await p.getByRole('button', { name: 'Entrar' }).click(); await p.getByText('Herramientas').waitFor();
+  await p.reload(); await p.getByRole('link', { name: 'Iniciar sesión' }).first().click(); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); await p.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-nueva-2'); await p.getByRole('button', { name: 'Entrar' }).click(); await p.getByText('Herramientas').waitFor();
   // Usuario nuevo: entra solo; después caducado, renovado y suspendido
   const u = await page(); await signup(u, 'amigo@prueba.com'); await u.getByText('Herramientas').waitFor(); // registro libre: entra sin aprobación
   await p.locator('nav').getByRole('button', { name: 'Inicio' }).click(); await p.getByRole('button', { name: /^Administración/ }).click();
@@ -87,8 +87,47 @@ const { DatabaseSync } = require('node:sqlite');
   await btn('Claude IA').click(); await p.getByText('Falta conectarlo').waitFor(); await p.screenshot({ path: '/tmp/claude.png' });
   await btn('Actividad').click(); await p.getByText('dueno@prueba.com · suspend', { exact: false }).first().waitFor();
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal admin');
+  // Portada, candados, novedades y páginas legales.
+  await btn('Novedades').click(); await p.getByLabel('Título').fill('Nueva portada'); await p.getByLabel('Texto').fill('Ya puedes ver todas las secciones.');
+  await p.locator('input[type=file]').setInputFiles('public/brand-social.jpg'); await p.locator('img.preview').waitFor(); await p.getByRole('checkbox', { name: /Fijar/ }).check();
+  await btn('Publicar').click(); await p.getByText('Publicada: ya la ve cualquiera.').waitFor();
+  await p.getByLabel('Título').fill('Secreto en borrador'); await btn('Guardar borrador').click(); await p.getByText('Guardado como borrador.').waitFor();
+  await btn('Ajustes').click(); await p.getByLabel('Titular de la plataforma (aparece en las páginas legales)').fill('Titular de prueba'); await p.getByLabel('Contacto público (correo o enlace)').fill('hola@prueba.com'); await btn('Guardar').click(); await p.getByText('Ajustes guardados.').waitFor();
+  const visctx = await b.newContext({ ...dev }); await visctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.turnstile={render:(el,o)=>{setTimeout(()=>o.callback('ok'),50);return 1},remove(){}}" }));
+  const vis = await visctx.newPage(); vis.errors = []; vis.on('pageerror', (e) => vis.errors.push(e.message)); vis.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text()));
+  await vis.goto('http://localhost:8124/'); await vis.getByRole('heading', { name: 'Tu mazo, afinado antes del duelo' }).waitFor();
+  await vis.getByRole('heading', { name: 'Nueva portada' }).waitFor(); assert.strictEqual(await vis.getByText('Secreto en borrador').count(), 0);
+  await vis.waitForFunction(() => [...document.images].filter((i) => i.getAttribute('loading') !== 'lazy').every((i) => i.complete && i.naturalWidth > 0));
+  assert.strictEqual(await vis.locator('.block .art2 > i').count(), 7, 'siete candados');
+  for (const n of ['Creador de Mazos', 'AI Optimizer', 'Combo Lab', 'DUEL ARENA', 'Reglas y Jueces', 'Comunidad', 'Torneos']) {
+    await vis.locator('.block').filter({ has: vis.locator('b', { hasText: n }) }).click();
+    const d = vis.getByRole('dialog', { name: n }); await d.waitFor(); await d.getByRole('link', { name: 'Iniciar sesión' }).waitFor(); await d.getByRole('link', { name: 'Crear cuenta gratis' }).waitFor();
+    if (n === 'Comunidad') await vis.screenshot({ path: '/tmp/lock.png' });
+    await d.getByRole('button', { name: 'Seguir mirando' }).click(); }
+  assert.strictEqual(await vis.evaluate(async () => (await fetch('data/catalog.json')).status), 401);
+  assert.strictEqual(await vis.evaluate(async () => (await fetch('api/c/state')).status), 401);
+  assert.strictEqual(await vis.evaluate(async () => (await fetch('api/admin/news')).status), 401);
+  await vis.getByRole('button', { name: 'Menú' }).click(); await vis.locator('.menu').getByRole('button', { name: 'Comunidad' }).click();
+  await vis.locator('.foot').getByRole('link', { name: 'Política de privacidad' }).click(); const legal = vis.getByRole('dialog', { name: 'Política de privacidad' }); await legal.getByText('Titular de prueba').waitFor(); await legal.getByRole('link', { name: 'hola@prueba.com' }).first().waitFor(); await legal.getByRole('button', { name: '← Volver' }).click();
+  for (const [w, h, n] of [[360, 760, 'movil'], [820, 1180, 'tablet'], [1440, 900, 'pc']]) { await vis.setViewportSize({ width: w, height: h }); await vis.waitForTimeout(250);
+    assert(await vis.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal portada ' + w);
+    const tops = await vis.evaluate(() => ['.top .brand', '.top .access', ...(innerWidth < 1000 ? ['.top .burger'] : [])].map((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.top + r.height / 2; }));
+    assert(Math.max(...tops) - Math.min(...tops) < 12, 'cabecera en una sola línea a ' + w);
+    for (const img of await vis.locator('img').all()) await img.scrollIntoViewIfNeeded().catch(() => {}); await vis.evaluate(() => window.scrollTo(0, 0)); await vis.waitForTimeout(300);
+    await vis.screenshot({ path: `/tmp/portada-${n}.png` }); await vis.screenshot({ path: `/tmp/portada-${n}-full.png`, fullPage: true }); }
+  await vis.setViewportSize({ width: 390, height: 664 });
+  await vis.getByRole('link', { name: 'Crear cuenta gratis' }).first().click(); await vis.getByRole('heading', { name: 'Crea tu cuenta' }).waitFor();
+  await vis.getByLabel('Correo o usuario anterior').fill('visita@prueba.com'); await vis.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
+  await vis.getByRole('link', { name: 'condiciones de uso' }).click(); await vis.getByRole('dialog', { name: 'Condiciones de uso' }).getByRole('button', { name: '← Volver' }).click();
+  assert.strictEqual(await vis.getByLabel('Correo o usuario anterior').inputValue(), 'visita@prueba.com', 'leer las condiciones no borra el formulario');
+  await vis.getByRole('button', { name: 'Registrarme' }).click(); await vis.getByRole('heading', { name: 'visita' }).waitFor(); await vis.getByRole('heading', { name: 'Nueva portada' }).waitFor();
+  assert.strictEqual(await vis.evaluate(() => location.hash), '');
+  await vis.screenshot({ path: '/tmp/panel.png', fullPage: true });
+  assert(await vis.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal panel');
+  await vis.locator('.block').filter({ hasText: 'DUEL ARENA' }).click(); await vis.getByText('Todavía no está disponible.').waitFor();
+  await vis.locator('.block').filter({ hasText: 'Creador de Mazos' }).click(); await vis.getByPlaceholder('Buscar carta por nombre…').waitFor();
   await p.locator('nav').getByRole('button', { name: 'Mazo' }).click();
-  assert.deepStrictEqual([...p.errors, ...q.errors, ...u.errors], []);
+  assert.deepStrictEqual([...p.errors, ...q.errors, ...u.errors, ...vis.errors], []);
   assert.deepStrictEqual(csp, []); console.log('E2E completo OK');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500); srv.closeAllConnections(); srv.close();
   await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' }); console.log('Sin conexión OK');

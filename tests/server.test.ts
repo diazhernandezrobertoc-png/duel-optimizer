@@ -62,7 +62,7 @@ test('con la comprobación contra robots activa, sin superarla no se crea la cue
   assert.equal((await register('robot@a.com', { captcha: 'malo' })).status, 403);
   assert.equal((await register('persona@a.com', { captcha: 'bueno' })).status, 200);
   const cfg = await (await call('/api/config')).json();
-  assert.deepEqual(cfg, { turnstile: 'clave-publica', registro: true }); 
+  assert.deepEqual(cfg, { turnstile: 'clave-publica', registro: true, titular: '', contacto: '' });
   globalThis.fetch = old; delete env.TURNSTILE_SECRET; delete env.TURNSTILE_SITEKEY;
 });
 test('sin permiso no se puede administrar ni activarse', async () => {
@@ -132,4 +132,32 @@ test('saludo personalizable: propio de cada cuenta y con límite de longitud', a
   assert.equal((await call('/api/greeting', 'POST', { top: 'Hola', name: 'x'.repeat(99), text: '' }, o)).status, 200);
   const g = (await (await call('/api/me', 'GET', undefined, o)).json()).greeting;
   assert.equal(g.top, 'Hola'); assert.equal(g.name.length, 30); assert.equal(g.text, '');
+});
+
+test('novedades: lo publicado es público; borradores, programadas y retiradas no', async () => {
+  dueno = (await login('dueno@a.com')).cookie!;
+  const news = (body: any, c = dueno) => call('/api/admin/news', 'POST', body, c);
+  const publicas = async () => (await (await call('/api/news')).json()).news.map((n: any) => n.title);
+  assert.equal((await news({ title: 'x' }, '')).status, 401);
+  db.exec('delete from limits'); await call('/api/admin/settings', 'POST', { registro: true }, dueno); const alta = await register('lector@a.com'); const lector = alta.cookie!; assert.equal(alta.status, 200, JSON.stringify(await alta.json()));
+  assert.equal((await news({ title: 'x' }, lector)).status, 403);
+  assert.equal((await news({ title: 'Publicada', text: 't', category: 'Torneos' })).status, 200);
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 1, 2]).toString('base64');
+  assert.equal((await news({ title: 'Borrador', draft: true, upload: jpg })).status, 200);
+  assert.equal((await news({ title: 'Programada', publish_at: Date.now() + 864e5 })).status, 200);
+  assert.equal((await news({ title: 'Retirada', publish_at: Date.now() - 2 * 864e5, retire_at: Date.now() - 864e5 })).status, 200);
+  assert.equal((await news({ title: 'Fijada', pinned: true, publish_at: Date.now() - 3 * 864e5 })).status, 200);
+  assert.deepEqual(await publicas(), ['Fijada', 'Publicada']);
+  const all = (await (await call('/api/admin/news', 'GET', undefined, dueno)).json()).news;
+  const draft = all.find((n: any) => n.title === 'Borrador');
+  const img = `/media/${draft.image}.jpg`;
+  assert.equal((await call(img)).status, 404, 'la imagen de un borrador no es pública');
+  assert.equal((await call(img, 'GET', undefined, dueno)).status, 200);
+  assert.equal((await news({ id: draft.id, title: 'Ya publicada' })).status, 200);
+  assert.equal((await call(img)).status, 200);
+  assert.deepEqual(await publicas(), ['Fijada', 'Ya publicada', 'Publicada']);
+  assert.equal((await news({ title: 'mala', link: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await news({ title: 'mala', upload: 'data:image/jpeg;base64,AAAA' })).status, 400);
+  assert.equal((await news({ remove: draft.id })).status, 200);
+  assert.equal((await call(img, 'GET', undefined, dueno)).status, 404, 'al borrar se borra la imagen');
 });

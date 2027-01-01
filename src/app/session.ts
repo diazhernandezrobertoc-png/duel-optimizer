@@ -1,7 +1,8 @@
 export type State = 'active' | 'pending' | 'rejected' | 'suspended' | 'blocked' | 'expired' | 'scheduled';
 export interface User { id: string; email: string; role: 'owner' | 'admin' | 'user'; status: string; state: State; created: number | null; activated: number | null; expires: number | null; notes?: string }
+export interface News { id: number; ts: number; title: string; body: string; category: string; link: string; image: number | null; pinned: number }
 export interface Greeting { top?: string; name?: string; text?: string }
-export interface Me { recovery?: boolean; greeting?: Greeting; user: User; contact: string; pending: number; notifications: { id: number; ts: number; text: string; seen: number }[]; news: { id: number; ts: number; title: string; body: string }[] }
+export interface Me { recovery?: boolean; greeting?: Greeting; user: User; contact: string; pending: number; notifications: { id: number; ts: number; text: string; seen: number }[]; news: News[] }
 
 export async function req(path: string, method = 'GET', body?: unknown): Promise<{ status: number; j: any }> {
   try {

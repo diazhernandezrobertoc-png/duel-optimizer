@@ -3,6 +3,7 @@ import type { Card, Deck } from '../core/types';
 import { search, displayName } from '../core/cards';
 import { req, stretch, day, left, STATE, ROLE, type Me, type User } from './session';
 import { Tabs } from './Extra';
+import { NewsAdmin } from './News';
 
 const DURATIONS: [string, Record<string, unknown>][] = [['30 días', { days: 30 }], ['3 meses', { months: 3 }], ['6 meses', { months: 6 }], ['1 año', { months: 12 }]];
 const soon = (u: User) => u.state === 'active' && !!u.expires && u.expires - Date.now() < 7 * 864e5;
@@ -56,7 +57,7 @@ type Section = 'users' | 'stats' | 'news' | 'config' | 'claude';
 export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck: Deck; reload: () => void }) {
   const owner = me.user.role === 'owner';
   const [section, setSection] = useState<Section>('users'), [users, setUsers] = useState<User[]>([]), [filter, setFilter] = useState('all'), [q, setQ] = useState(''), [msg, setMsg] = useState('');
-  const [activity, setActivity] = useState<any>(), [title, setTitle] = useState(''), [text, setText] = useState(''), [cfg, setCfg] = useState<{ registro: boolean; contacto: string }>();
+  const [activity, setActivity] = useState<any>(), [cfg, setCfg] = useState<{ registro: boolean; contacto: string; titular: string }>();
   const load = async () => { const r = await req('api/admin/users'); if (r.status === 200) setUsers(r.j.users); else setMsg(r.j.error); reload(); };
   useEffect(() => { load(); }, []);
   useEffect(() => {
@@ -65,7 +66,6 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
   }, [section]);
   const test = FILTERS.find((f) => f[0] === filter)![2];
   const shown = users.filter((u) => (q ? u.email.includes(q.toLowerCase()) : test(u)));
-  const news = async (body: Record<string, unknown>) => { const r = await req('api/admin/news', 'POST', body); setMsg(r.status === 200 ? 'Hecho.' : r.j.error); if (r.status === 200) { setTitle(''); setText(''); reload(); } };
   const items: [Section, string][] = [['users', 'Usuarios'], ['stats', 'Actividad'], ['news', 'Novedades'], ...(owner ? [['config', 'Ajustes'], ['claude', 'Claude IA']] as [Section, string][] : [])];
   return <>
     <div className="banner"><small>Privado</small><h3>{owner ? 'Panel de propietario' : 'Panel de administración'}</h3></div>
@@ -79,13 +79,11 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
     {section === 'stats' && activity && <>
       <div className="stats"><button><b>{users.length}</b><small>Cuentas</small></button><button><b>{users.filter((u) => (u.created ?? 0) > Date.now() - 7 * 864e5).length}</b><small>Nuevas (7 días)</small></button><button><b>{activity.sessions}</b><small>Con sesión</small></button><button><b>{activity.saves}</b><small>Con nube</small></button></div>
       <h2>Actividad</h2>{activity.events.map((e: any, i: number) => <p className="event" key={i}><small>{new Date(e.ts).toLocaleString('es-ES')}</small><br />{e.actor} · {e.action}{e.target && e.target !== e.actor ? ' → ' + e.target : ''}{e.detail ? ` (${e.detail})` : ''}</p>)}</>}
-    {section === 'news' && <div className="panel"><h3>Publicar una novedad</h3>
-      <input placeholder="Título" value={title} onChange={(e) => setTitle(e.target.value)} /><textarea placeholder="Texto" value={text} onChange={(e) => setText(e.target.value)} />
-      <button className="gold" onClick={() => news({ title, text })}>Publicar</button>
-      {me.news.map((n) => <p key={n.id}>{day(n.ts)} · {n.title} <button onClick={() => news({ remove: n.id })}>Borrar</button></p>)}</div>}
+    {section === 'news' && <NewsAdmin reload={reload} />}
     {section === 'config' && cfg && <div className="panel"><h3>Ajustes generales</h3>
       <label><input type="checkbox" checked={cfg.registro} onChange={(e) => setCfg({ ...cfg, registro: e.target.checked })} /> Permitir nuevos registros</label>
-      <input placeholder="Mensaje de contacto para quien no tiene acceso" value={cfg.contacto} onChange={(e) => setCfg({ ...cfg, contacto: e.target.value })} />
+      <label>Titular de la plataforma (aparece en las páginas legales)<input value={cfg.titular} maxLength={120} onChange={(e) => setCfg({ ...cfg, titular: e.target.value })} /></label>
+      <label>Contacto público (correo o enlace)<input value={cfg.contacto} maxLength={200} onChange={(e) => setCfg({ ...cfg, contacto: e.target.value })} /></label>
       <button className="gold" onClick={async () => { const r = await req('api/admin/settings', 'POST', cfg); setMsg(r.status === 200 ? 'Ajustes guardados.' : r.j.error); }}>Guardar</button></div>}
     {section === 'claude' && owner && <Claude cards={cards} deck={deck} />}
   </>;

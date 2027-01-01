@@ -10,6 +10,7 @@ import { Gate } from './Auth';
 import { Community } from './community/Community';
 import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
+import { Footer } from './Pages';
 import { req, type Me } from './session';
 import { useStored, Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
@@ -92,7 +93,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   useEffect(() => { (async () => {
     try {
       let list = (await get<Deck[]>('decks')) ?? [];
-      const shared = location.hash.match(/^#mazo=(.+)$/);
+      const shared = (location.hash.startsWith('#mazo=') ? location.hash : ls.get('duel-mazo')).match(/^#mazo=(.+)$/);
+      ls.set('duel-mazo', '');
       if (shared) {
         try { const d = D.decodeShare(shared[1]); list = [d, ...list]; setMsg('Mazo compartido importado como copia.'); }
         catch { setMsg('El enlace compartido no es válido.'); }
@@ -163,7 +165,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const common = { deck, onInfo: setInfo, onAdd: addCard };
 
   return <>
-    <header><button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><h1>DUEL <b>OPTIMIZER</b></h1></button>
+    <header><button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><img src="brand-logo-s.png" alt="DUEL OPTIMIZER" width="128" height="42" /></button>
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
@@ -176,7 +178,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {msg && <button className="notice" onClick={() => setMsg('')}>{msg} ✕</button>}
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
-      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} />}
+      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
+      {tab === 'home' && <Footer />}
       {tab === 'community' && <Social byId={byId} decks={decks} exit={() => setTab('home')} openShared={(s) => {
         const known = (ids: number[]) => ids.filter((id) => byId.has(id));
         const d = { ...D.emptyDeck(), name: s.name || 'Mazo compartido', main: known(s.main), extra: known(s.extra), side: known(s.side), updated: Date.now() };
