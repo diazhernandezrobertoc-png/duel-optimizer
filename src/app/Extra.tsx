@@ -186,18 +186,20 @@ function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
   </form>;
 }
 
+const TITLE: Partial<Record<Kind, string>> = { judge: 'Quiero ser juez', organizer: 'Quiero organizar torneos', creator: 'Soy creador de contenido' };
 const PROOF: Partial<Record<Kind, string>> = { judge: 'Por ejemplo: soy juez de nivel 1 y arbitro en la tienda…', organizer: 'Por ejemplo: organizo los torneos de los sábados en…', creator: 'Por ejemplo: el nombre de mi canal y dónde verlo' };
-function Badges({ me, reload }: { me: Me; reload: () => void }) {
-  const [kind, setKind] = useState<Kind | ''>(''), [about, setAbout] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
-  const send = async (body: object, ok: string) => { setBusy(true); const r = await req('api/badges', 'POST', body); setBusy(false); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(''); setAbout(''); reload(); } };
-  const mine = me.badges ?? [], free = (Object.keys(KINDS) as Kind[]).filter((k) => k !== 'store' && !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
-  return <div className="panel"><h3>Modalidades verificadas</h3><p className="mute">Puedes tener varias con esta misma cuenta. Se revisan a mano. La cuenta de tienda se pide en el Mercado, en «Vender como tienda».</p>
+/** Solicitud de modalidades. Con `only`, solo esa: se usa donde cada persona la busca. */
+export function Badges({ me, reload, only }: { me: Me; reload: () => void; only?: Kind }) {
+  const [kind, setKind] = useState<Kind | ''>(only ?? ''), [about, setAbout] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const send = async (body: object, ok: string) => { setBusy(true); const r = await req('api/badges', 'POST', body); setBusy(false); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(only ?? ''); setAbout(''); reload(); } };
+  const mine = (me.badges ?? []).filter((b) => !only || b.kind === only), free = (Object.keys(KINDS) as Kind[]).filter((k) => k !== 'store' && (!only || k === only) && !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
+  return <div className="panel"><h3>{only ? TITLE[only] : 'Modalidades verificadas'}</h3><p className="mute">{only ? 'Lo revisamos a mano y te avisamos aquí.' : 'Puedes tener varias con esta misma cuenta. Se revisan a mano. La cuenta de tienda se pide en el Mercado, en «Vender como tienda».'}</p>
     {mine.map((b) => <div className="mrow" key={b.kind}><span className="grow"><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span>{b.reason && <small><br />{b.reason}</small>}</span>
       {b.status === 'pending' && <button onClick={() => send({ kind: b.kind, cancel: true }, 'Solicitud retirada.')}>Retirar</button>}</div>)}
-    {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setMsg(''); }}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
+    {!!free.length && <>{!only && <select aria-label="Modalidad" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setMsg(''); }}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>}
       {kind && <><label>¿Cómo se puede comprobar?<textarea maxLength={600} placeholder={PROOF[kind]} value={about} onChange={(e) => { setAbout(e.target.value); setMsg(''); }} /></label><p className="mute">Basta con una frase. No escribas números de documentos.</p>{msg && <p role="alert" className="notice">{msg}</p>}
         <button className="gold big" disabled={busy} onClick={() => (about.trim().length < 10 ? setMsg('Cuéntalo con un poco más de detalle: al menos 10 letras.') : send({ kind, about }, 'Solicitud enviada. Te avisaremos cuando se revise.'))}>{busy ? 'Enviando…' : 'Enviar solicitud'}</button></>}</>}
-    {msg && !kind && <p role="status" className="notice">{msg}</p>}</div>;
+    {msg && (!kind || !free.length) && <p role="status" className="notice">{msg}</p>}</div>;
 }
 /** Derechos sobre los propios datos y control de las sesiones abiertas. */
 function MyData() {

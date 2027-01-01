@@ -227,6 +227,22 @@ test('archivos con permisos y mazos compartidos', async () => {
   assert.deepEqual(shared.main, [89631139, 89631139]); assert.equal(shared.extraField, undefined);
 });
 
+test('solicitar entrar: se encuentra, se pide, la aceptan o no, y solo quien puede', async () => {
+  const id = (await api(u('dueno'), '/api/c/servers', { name: 'Con solicitud', visibility: 'request' })).id, R = `/api/c/servers/${id}/requests`, A = `/api/c/servers/${id}/request`, find = async (n: string) => (await api(u(n), '/api/c/explore')).servers.find((s: any) => s.id === id), count = async () => (await state('dueno')).servers.find((s: any) => s.id === id).requests;
+  assert.equal((await find('tarde')).visibility, 'request'); assert.equal((await find('tarde')).members, 1);
+  assert.equal((await api(u('tarde'), `/api/c/servers/${id}/join`, {})).status, 403, 'no se salta la solicitud');
+  assert.equal((await api(u('tarde'), A, { text: 'Juego en Telde' })).status, 200); assert.equal((await api(u('tarde'), A, {})).status, 409); assert.equal((await find('tarde')).asked, 'pending'); assert.equal(await count(), 1);
+  assert.match((db.prepare("select text from c_notifs where user_id = ? and kind = 'request'").get(users.dueno.id) as any).text, /pide entrar en Con solicitud/);
+  assert.equal((await api(u('tarde'), R)).status, 403); assert.equal((await api(u('tarde'), R, { user: users.tarde.id, accept: true })).status, 403, 'nadie se acepta a sí mismo'); assert.equal((await api(u('pendiente'), A, {})).status, 403);
+  await api(u('tarde'), A, { cancel: true }); assert.equal(await count(), 0); await api(u('tarde'), A, {});
+  assert.equal((await api(u('dueno'), R, { user: users.tarde.id, accept: false })).requests.length, 0); assert.equal((await api(u('tarde'), A, {})).status, 409, 'rechazada: espera 7 días');
+  db.prepare('update c_requests set ts = ts - 8 * 86400000').run(); assert.equal((await api(u('tarde'), A, {})).status, 200); assert.equal((await api(u('dueno'), R, { user: users.tarde.id, accept: true })).status, 200);
+  const mine = (await state('tarde')).servers.find((s: any) => s.id === id); assert.ok(mine); assert.equal(mine.requests, 0); assert.equal((await api(u('tarde'), R)).status, 403, 'un miembro normal no ve las solicitudes'); assert.equal((await api(u('dueno'), R, { user: users.tarde.id, accept: true })).status, 409);
+  await api(u('dueno'), `/api/c/servers/${id}/members`, { user: users.tarde.id, action: 'ban' }); assert.equal((await api(u('tarde'), A, {})).status, 403); assert.equal(await find('tarde'), undefined, 'un vetado no la ve');
+  const hidden = (await api(u('dueno'), '/api/c/servers', { name: 'Oculta', visibility: 'invite' })).id; assert.equal((await api(u('ana'), `/api/c/servers/${hidden}/request`, {})).status, 403); assert.ok(!(await api(u('ana'), '/api/c/explore')).servers.some((s: any) => s.id === hidden));
+  await api(u('invi'), A, {}); for (const s of [id, hidden]) assert.equal((await api(u('dueno'), `/api/c/servers/${s}/delete`, {})).status, 200); assert.equal((db.prepare('select count(*) as n from c_requests').get() as any).n, 0);
+});
+
 test('pública, privada, origen del tiempo real y borrado completo', async () => {
   const pub = (await api(u('dueno'), '/api/c/servers', { name: 'Abierta', visibility: 'public' })).id;
   assert.equal((await api(u('tarde'), '/api/c/explore')).servers[0].id, pub);

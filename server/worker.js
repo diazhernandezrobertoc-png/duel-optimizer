@@ -177,7 +177,7 @@ async function removeAccount(env, me) {
     ['delete from c_dms where a = ? or b = ?', id, id],
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ['delete from c_blocks where user_id = ? or blocked = ?', id, id],
-    ...['c_members', 'c_member_roles', 'c_bans', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
+    ...['c_members', 'c_member_roles', 'c_bans', 'c_requests', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
     ...forgetGames(id), ...forgetJudge(id), ...forgetPlayer(id), ...forgetWall(id), ...forget(id),
     ['delete from settings where k in (?, ?)', 'rec:' + id, 'saludo:' + id],
     ['update events set actor = ? where actor = ?', gone, me.name], ['update events set target = ? where target = ?', gone, me.name],
@@ -565,7 +565,7 @@ async function handle(request, env) {
     const file = path === '/' ? '/index.html' : path;
     if (!/^\/(data\/)?[\w.-]+$/.test(file)) return new Response('No encontrado', { status: 404 });
     if (file === '/data/ban.json') return await banFile(env);
-    const r = await fetch(file.startsWith('/data/') ? (await dataBase(env)) + file.slice(5) : env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
+    const r = await fetch(file.startsWith('/data/') && file !== '/data/retos.json' ? (await dataBase(env)) + file.slice(5) : env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
     if (!r.ok) return new Response('No encontrado', { status: 404 });
     return new Response(r.body, { headers: { 'content-type': TYPES[file.split('.').pop()] ?? 'application/octet-stream', 'cache-control': 'no-cache' } });
   } catch (e) {

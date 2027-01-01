@@ -6,14 +6,14 @@ import { day } from '../session';
 import { P, PERMS, call, upload, time, type Server, type Channel, type Role, type Member } from './api';
 import { Modal, Avatar } from './ui';
 
-const VIS = { invite: 'Solo con invitación', public: 'Pública (aparece en Explorar)', private: 'Privada (solo añades tú)' };
+const VIS = { request: 'Con solicitud: aparece en la lista y tú aceptas', public: 'Abierta: aparece en la lista y entra cualquiera', invite: 'Oculta: solo con invitación', private: 'Privada: solo añades tú' };
 const Visibility = ({ value, set }: { value: string; set: (v: string) => void }) =>
   <label>Acceso<select value={value} onChange={(e) => set(e.target.value)}>{Object.entries(VIS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>;
 const Image = ({ label, set, max }: { label: string; set: (id: number) => void; max: number }) =>
   <label>{label}<input type="file" accept="image/*" onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const id = await upload(f, max); if (id) set(id); } }} /></label>;
 
 export function ServerForm({ server, done, close }: { server?: Server; done: (id?: number) => void; close: () => void }) {
-  const [f, set] = useState({ name: server?.name ?? '', description: server?.description ?? '', visibility: server?.visibility ?? 'invite', maxMembers: server?.maxMembers ?? 200, uploads: server?.uploads ?? true, icon: server?.icon ?? undefined, banner: server?.banner ?? undefined });
+  const [f, set] = useState({ name: server?.name ?? '', description: server?.description ?? '', visibility: server?.visibility ?? 'request', maxMembers: server?.maxMembers ?? 200, uploads: server?.uploads ?? true, icon: server?.icon ?? undefined, banner: server?.banner ?? undefined });
   const save = async () => {
     if (server) { if (await call(`servers/${server.id}`, f)) done(server.id); return; }
     const r = await call<{ id: number }>('servers', f);
@@ -140,14 +140,21 @@ function Bans({ server }: { server: Server }) {
   return <>{list && !list.length && <p className="mute">Nadie está vetado.</p>}{list?.map((b) => <div className="mrow" key={b.id}><span className="grow">{b.username}</span><button onClick={async () => { await call(`servers/${server.id}/members`, { action: 'unban', user: b.id }); load(); }}>Quitar veto</button></div>)}</>;
 }
 
-export function ServerMenu({ server, muted, reload, close, left, editChannel, settings }: { server: Server; muted: boolean; reload: () => void; close: () => void; left: () => void; editChannel: (c?: Channel) => void; settings: () => void }) {
-  const tabs = ([['Invitar', P.INVITE, Invites], ['Canales', P.CHANNELS, Channels], ['Roles', P.ROLES, Roles], ['Denuncias', P.REPORTS, Reports], ['Vetos', P.BAN, Bans], ['Registro', P.AUDIT, Audit]] as [string, number, any][]).filter((t) => server.perms & t[1]);
-  const [tab, setTab] = useState('');
+function Requests({ server, reload }: { server: Server; reload: () => void }) {
+  const [list, setList] = useState<{ id: string; username: string; avatar: number | null; bio: string; text: string; ts: number }[]>(), [busy, setBusy] = useState('');
+  useEffect(() => { call(`servers/${server.id}/requests`).then((r) => setList(r?.requests ?? [])); }, [server.requests]);
+  const act = async (user: string, accept: boolean) => { setBusy(user); const r = await call(`servers/${server.id}/requests`, { user, accept }); setBusy(''); if (r) setList(r.requests); reload(); };
+  return <>{list && !list.length && <p className="mute">No hay solicitudes pendientes.</p>}{list?.map((r) => <div className="ask" key={r.id}><div className="mrow"><Avatar name={r.username} file={r.avatar} size={40} /><span className="grow"><b>{r.username}</b><small>{time(r.ts)}</small></span></div>{(r.text || r.bio) && <p>{r.text || r.bio}</p>}<div className="duo"><button disabled={!!busy} onClick={() => act(r.id, false)}>Rechazar</button><button className="gold" disabled={!!busy} onClick={() => act(r.id, true)}>Aceptar</button></div></div>)}</>;
+}
+export function ServerMenu({ server, muted, reload, close, left, editChannel, settings, start = '' }: { start?: string; server: Server; muted: boolean; reload: () => void; close: () => void; left: () => void; editChannel: (c?: Channel) => void; settings: () => void }) {
+  const tabs = ([['Solicitudes', P.INVITE, Requests], ['Invitar', P.INVITE, Invites], ['Canales', P.CHANNELS, Channels], ['Roles', P.ROLES, Roles], ['Denuncias', P.REPORTS, Reports], ['Vetos', P.BAN, Bans], ['Registro', P.AUDIT, Audit]] as [string, number, any][]).filter((t) => server.perms & t[1]);
+  const [tab, setTab] = useState(start);
   const View = tabs.find((t) => t[0] === tab)?.[2];
   return <Modal title={tab ? `${server.name} · ${tab}` : server.name} close={close}>
     {View ? <><button onClick={() => setTab('')}>‹ Volver</button><View server={server} reload={reload} edit={editChannel} /></> : <>
       {server.description && <p className="mute">{server.description}</p>}
-      {tabs.map(([t]) => <button className="wide" key={t} onClick={() => setTab(t)}>{t}</button>)}
+      {tabs.map(([t]) => <button className="wide" key={t} onClick={() => setTab(t)}>{t}{t === 'Solicitudes' && server.requests > 0 && <em className="count">{server.requests}</em>}</button>)}
+      {server.perms & P.SERVER && ['invite', 'private'].includes(server.visibility) ? <div className="notice"><b>Esta comunidad está oculta</b><br />Nadie puede encontrarla ni pedir entrar.<button className="gold wide" onClick={async () => { if (await call(`servers/${server.id}`, { visibility: 'request' })) reload(); }}>Permitir solicitudes</button></div> : null}
       {server.perms & P.SERVER ? <button className="wide" onClick={settings}>Ajustes de la comunidad</button> : null}
       <button className="wide" onClick={async () => { await call('prefs', { scope: 's' + server.id, muted: !muted }); reload(); }}>{muted ? 'Dejar de silenciar' : 'Silenciar comunidad'}</button>
       {!server.owner && <button className="danger wide" onClick={async () => { if (confirm('¿Salir de la comunidad?') && await call(`servers/${server.id}/leave`, {})) left(); }}>Salir de la comunidad</button>}

@@ -241,9 +241,9 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
       {tab === 'market' && cat && <Market key={JSON.stringify(shop)} start={shop} back={inner} cards={cat.cards} byId={byId} deck={deck} onBuy={buy} explore={explore} chat={(id) => { setRoom(id); setTab('community'); }} />}
-      {tab === 'rules' && cat && <Rules cards={cat.cards} byId={byId} back={inner} />}
-      {tab === 'games' && cat && <Games cards={cat.cards} byId={byId} open={setInfo} rules={() => setTab('rules')} back={inner} />}
-      {tab === 'tournaments' && cat && <Tournaments decks={decks} byId={byId} owner={me.user.role === 'owner'} back={inner} />}
+      {tab === 'rules' && cat && <Rules me={me} reload={reload} cards={cat.cards} byId={byId} back={inner} />}
+      {tab === 'games' && cat && <Games byId={byId} open={setInfo} rules={() => setTab('rules')} back={inner} />}
+      {tab === 'tournaments' && cat && <Tournaments me={me} reload={reload} decks={decks} byId={byId} owner={me.user.role === 'owner'} back={inner} />}
       {tab === 'feed' && cat && <Wall decks={decks} cards={cat.cards} byId={byId} back={inner} publish={toPost} copy={(s) => { const d = { ...D.emptyDeck(), name: (s.name || 'Mazo') + ' (copia)', main: s.main.filter((x) => byId.has(x)), extra: s.extra.filter((x) => byId.has(x)), side: s.side.filter((x) => byId.has(x)) }; setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`); }} />}
       {tab === 'arena' && <Arena exit={back} />}
       {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
@@ -474,4 +474,9 @@ function Settings({ cat, sync, rollback }: { cat?: Catalog; sync: () => void; ro
 }
 
 createRoot(document.getElementById('root')!).render(<Gate>{(me, reload) => <App me={me} reload={reload} />}</Gate>);
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  // Con la app abierta se sigue usando la versión anterior: se avisa para que la persona la cambie cuando quiera.
+  const had = !!navigator.serviceWorker.controller; let told = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || told) return; told = true; const b = document.createElement('button'); b.className = 'update'; b.textContent = 'Hay una versión nueva. Toca para actualizar'; b.onclick = () => location.reload(); document.body.append(b); });
+  navigator.serviceWorker.register('sw.js').then((r) => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}

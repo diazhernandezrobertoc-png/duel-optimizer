@@ -15,7 +15,7 @@ const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; }
 const code = () => [...crypto.getRandomValues(new Uint8Array(10))].map((x) => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
 
 export const P = { VIEW: 1, SEND: 2, REACT: 4, ATTACH: 8, MENTION: 16, MESSAGES: 32, TIMEOUT: 64, KICK: 128, BAN: 256, CHANNELS: 512, ROLES: 1024, SERVER: 2048, INVITE: 4096, AUDIT: 8192, REPORTS: 16384 };
-const ALL = 32767;
+const ALL = 32767, VIS = ['public', 'request', 'private', 'invite'];
 const BASIC = P.VIEW | P.SEND | P.REACT | P.ATTACH;
 const ROLES = [['Administrador', '#e8c15a', 30, ALL & ~P.SERVER, 'admin'], ['Moderador', '#4ade80', 20, BASIC | P.MENTION | P.MESSAGES | P.TIMEOUT | P.KICK | P.AUDIT | P.REPORTS, 'mod'],
   ['Miembro', '#a8a2b3', 10, BASIC, 'member'], ['Invitado', '#7c7a85', 0, 0, 'guest']];
@@ -111,12 +111,14 @@ async function notifyAll(env, items, from, place) {
     Date.now(), place.server ?? null, place.channel ?? null, place.message ?? null, J(rows));
 }
 
+/** Quién puede aceptar a gente: los mismos que pueden crear invitaciones. */
+const admitters = async (env, sid) => (await roster(env, sid)).members.filter((m) => m.perms & P.INVITE).map((m) => m.user_id);
 async function addMember(env, sid, uid, kind = 'member') {
   const s = await one(env, 'select * from c_servers where id = ?', sid);
   if (await one(env, 'select 1 as x from c_bans where server_id = ? and user_id = ?', sid, uid)) fail(403, 'Estás vetado en esta comunidad.');
   if (await one(env, 'select 1 as x from c_members where server_id = ? and user_id = ?', sid, uid)) return false;
   if ((await one(env, 'select count(*) as n from c_members where server_id = ?', sid)).n >= s.max_members) fail(409, 'La comunidad está llena.');
-  await run(env, 'insert into c_members(server_id, user_id, joined, muted_until) values(?,?,?,0)', sid, uid, Date.now());
+  await batch(env, [q(env, 'insert into c_members(server_id, user_id, joined, muted_until) values(?,?,?,0)', sid, uid, Date.now()), q(env, 'delete from c_requests where server_id = ? and user_id = ?', sid, uid)]);
   const role = await one(env, 'select id from c_roles where server_id = ? and kind = ?', sid, kind);
   await run(env, 'insert into c_member_roles(server_id, user_id, role_id) values(?,?,?)', sid, uid, role.id);
   await signal(env, (await roster(env, sid)).members.map((m) => m.user_id), { t: 'server', server: sid });
@@ -148,8 +150,9 @@ async function state(env, me) {
   const dmRows = await many(env, 'select id from c_dms where a = ? or b = ?', me.id, me.id);
   const keys = [...built.flatMap((x) => x.channels.map((y) => 'c' + y.c.id)), ...dmRows.map((d) => 'd' + d.id)];
   const unread = new Set((await many(env, 'select k.value as channel from json_each(?) k where exists(select 1 from c_messages m where m.channel = k.value and m.id > coalesce((select last_id from c_reads r where r.user_id = ? and r.channel = k.value), 0) and m.deleted = 0 and m.author <> ?)', J(keys), me.id, me.id)).map((x) => x.channel));
+  const asked = await many(env, `select server_id, count(*) as n from c_requests where status = 'pending' and server_id ${IN} group by server_id`, J(built.filter((x) => x.ctx.perms & P.INVITE).map((x) => x.s.id)));
   const strip = ({ server_id, ...x }) => x;
-  const servers = built.map(({ s, ctx, channels }) => ({ id: s.id, name: s.name, description: s.description, visibility: s.visibility, icon: s.icon, banner: s.banner, maxMembers: s.max_members, uploads: !!s.uploads, perms: ctx.perms, rank: ctx.rank, owner: ctx.owner, mutedUntil: ctx.member?.muted_until ?? 0,
+  const servers = built.map(({ s, ctx, channels }) => ({ id: s.id, name: s.name, description: s.description, visibility: s.visibility, icon: s.icon, banner: s.banner, maxMembers: s.max_members, uploads: !!s.uploads, perms: ctx.perms, rank: ctx.rank, owner: ctx.owner, mutedUntil: ctx.member?.muted_until ?? 0, requests: asked.find((a) => a.server_id === s.id)?.n ?? 0,
     categories: cats.filter((c) => c.server_id === s.id).map(strip), roles: allRoles.filter((r) => r.server_id === s.id).map(strip),
     channels: channels.map(({ c, perms }) => ({ id: 'c' + c.id, category: c.category_id, name: c.name, topic: c.topic, type: c.type, pos: c.pos, archived: !!c.archived, slowmode: c.slowmode, perms, unread: unread.has('c' + c.id),
       overrides: ctx.perms & P.CHANNELS ? ov.filter((o) => o.channel_id === c.id) : [] })) }));
@@ -299,11 +302,24 @@ async function serverAction(env, me, sid, what, method, body) {
     }
     return json({ invites: await many(env, 'select code, expires, max_uses, uses, guest from c_invites where server_id = ? and revoked = 0 and expires > ? order by expires desc', sid, Date.now()) });
   }
+  if (what === 'requests') {
+    need(P.INVITE);
+    if (method === 'POST') {
+      const uid = String(body.user), r = await one(env, "select 1 as x from c_requests where server_id = ? and user_id = ? and status = 'pending'", sid, uid);
+      if (!r) fail(409, 'Esa solicitud ya no está pendiente.');
+      if (body.accept) await addMember(env, sid, uid);
+      else { await run(env, "update c_requests set status = 'rejected', ts = ? where server_id = ? and user_id = ?", Date.now(), sid, uid); await changed(); }
+      await notifyAll(env, [{ uid, kind: 'invite', text: body.accept ? `Te han aceptado en ${ctx.server.name}. Ya puedes entrar.` : `Tu solicitud para ${ctx.server.name} no se ha aceptado.` }], me.id, { server: body.accept ? sid : null });
+      await signal(env, [uid], { t: 'server', server: sid });
+      await audit(env, sid, me.id, body.accept ? 'aceptar solicitud' : 'rechazar solicitud', (await one(env, 'select username from c_profiles where user_id = ?', uid))?.username);
+    }
+    return json({ requests: await many(env, "select r.user_id as id, r.text, r.ts, p.username, p.avatar, p.bio from c_requests r join c_profiles p on p.user_id = r.user_id where r.server_id = ? and r.status = 'pending' order by r.ts limit 100", sid) });
+  }
   if (method !== 'POST') fail(405, 'No permitido.');
 
   if (what === '') {
     need(P.SERVER);
-    const s = ctx.server, vis = ['public', 'private', 'invite'].includes(body.visibility) ? body.visibility : s.visibility;
+    const s = ctx.server, vis = VIS.includes(body.visibility) ? body.visibility : s.visibility;
     for (const f of [body.icon, body.banner]) if (f) await run(env, "update c_files set place = 'public' where id = ? and owner = ? and place = '' and type like 'image/%'", Number(f), me.id);
     await run(env, 'update c_servers set name = ?, description = ?, visibility = ?, icon = ?, banner = ?, max_members = ?, uploads = ? where id = ?', clean(body.name, 60) || s.name, body.description === undefined ? s.description : clean(body.description, 300), vis,
       body.icon ?? s.icon, body.banner ?? s.banner, Math.min(1000, Math.max(2, Number(body.maxMembers) || s.max_members)), body.uploads === undefined ? s.uploads : body.uploads ? 1 : 0, sid);
@@ -314,7 +330,7 @@ async function serverAction(env, me, sid, what, method, body) {
     const chans = "(select 'c' || id from c_channels where server_id = ?)";
     await batch(env, [`delete from c_reactions where message_id in (select id from c_messages where channel in ${chans})`, `delete from c_files where place in ${chans}`, `delete from c_messages where channel in ${chans}`, `delete from c_reads where channel in ${chans}`,
       'delete from c_overrides where channel_id in (select id from c_channels where server_id = ?)',
-      ...['c_channels', 'c_categories', 'c_roles', 'c_members', 'c_member_roles', 'c_bans', 'c_invites', 'c_reports', 'c_audit', 'c_notifs'].map((t) => `delete from ${t} where server_id = ?`), 'delete from c_servers where id = ?'].map((sql) => q(env, sql, sid)));
+      ...['c_channels', 'c_categories', 'c_roles', 'c_members', 'c_member_roles', 'c_bans', 'c_invites', 'c_requests', 'c_reports', 'c_audit', 'c_notifs'].map((t) => `delete from ${t} where server_id = ?`), 'delete from c_servers where id = ?'].map((sql) => q(env, sql, sid)));
     await signal(env, users, { t: 'server', server: sid });
     return json({ ok: true });
   } else if (what === 'categories') {
@@ -410,6 +426,7 @@ async function serverAction(env, me, sid, what, method, body) {
     } else if (a === 'kick') { need(P.KICK); await removeMember(env, sid, t.user_id); }
     else if (a === 'ban') {
       need(P.BAN);
+      await run(env, 'delete from c_requests where server_id = ? and user_id = ?', sid, t.user_id);
       await run(env, 'insert or replace into c_bans(server_id, user_id, ts, reason) values(?,?,?,?)', sid, t.user_id, Date.now(), clean(body.reason, 200));
       await removeMember(env, sid, t.user_id);
     } else fail(400, 'Acción desconocida.');
@@ -423,7 +440,7 @@ async function createServer(env, me, body) {
   if (me.role !== 'owner') fail(403, 'Solo el propietario de DUEL OPTIMIZER crea comunidades.');
   const name = clean(body.name, 60);
   if (!name) fail(400, 'Falta el nombre.');
-  const vis = ['public', 'private', 'invite'].includes(body.visibility) ? body.visibility : 'invite';
+  const vis = VIS.includes(body.visibility) ? body.visibility : 'invite';
   const sid = await insert(env, 'insert into c_servers(name, description, visibility, owner_id, created, max_members, uploads) values(?,?,?,?,?,200,1)', name, clean(body.description, 300), vis, me.id, Date.now());
   const ids = (res) => res.map((r) => r.results[0].id);
   const roleIds = ids(await batch(env, ROLES.map(([n, color, pos, perms, kind]) => q(env, 'insert into c_roles(server_id, name, color, pos, perms, kind) values(?,?,?,?,?,?) returning id', sid, n, color, pos, perms, kind))));
@@ -498,13 +515,28 @@ async function route(request, env, me, url) {
 
   let m;
   if ((m = path.match(/^files\/(\d+)$/))) return download(env, me, Number(m[1]));
-  if (path === 'explore') return json({ servers: await many(env, "select id, name, description, icon from c_servers s where visibility = 'public' and not exists(select 1 from c_members m where m.server_id = s.id and m.user_id = ?) and not exists(select 1 from c_bans b where b.server_id = s.id and b.user_id = ?)", me.id, me.id) });
+  if (path === 'explore') return json({ servers: await many(env, "select id, name, description, icon, visibility, (select count(*) from c_members m where m.server_id = s.id) as members, (select status from c_requests r where r.server_id = s.id and r.user_id = ?) as asked from c_servers s where visibility in ('public', 'request') and not exists(select 1 from c_members m where m.server_id = s.id and m.user_id = ?) and not exists(select 1 from c_bans b where b.server_id = s.id and b.user_id = ?) order by members desc, id limit 100", me.id, me.id, me.id) });
   if (path === 'servers' && method === 'POST') return createServer(env, me, body);
   if ((m = path.match(/^servers\/(\d+)\/join$/)) && method === 'POST') {
     const s = await one(env, 'select * from c_servers where id = ?', Number(m[1]));
     if (s?.visibility !== 'public') fail(403, 'Esta comunidad no es pública.');
     await addMember(env, s.id, me.id);
     return json({ id: s.id });
+  }
+  if ((m = path.match(/^servers\/(\d+)\/request$/)) && method === 'POST') {
+    const sid = Number(m[1]), s = await one(env, 'select * from c_servers where id = ?', sid);
+    if (body.cancel) { await run(env, "delete from c_requests where server_id = ? and user_id = ? and status = 'pending'", sid, me.id); if (s) await signal(env, await admitters(env, sid), { t: 'server', server: sid }); return json({ ok: true }); }
+    if (s?.visibility !== 'request' || await one(env, 'select 1 as x from c_bans where server_id = ? and user_id = ?', sid, me.id)) fail(403, 'Esta comunidad no admite solicitudes.');
+    if (await one(env, 'select 1 as x from c_members where server_id = ? and user_id = ?', sid, me.id)) fail(409, 'Ya estás dentro.');
+    const old = await one(env, 'select status, ts from c_requests where server_id = ? and user_id = ?', sid, me.id), now = Date.now();
+    if (old?.status === 'pending') fail(409, 'Ya has enviado la solicitud. Falta que la acepten.');
+    if (old && now - old.ts < 7 * 864e5) fail(409, 'No se aceptó tu solicitud. Puedes volver a pedirlo pasados 7 días.');
+    if ((await one(env, "select count(*) as n from c_requests where user_id = ? and status = 'pending'", me.id)).n >= 10) fail(409, 'Tienes demasiadas solicitudes pendientes. Espera a que respondan alguna.');
+    await run(env, "insert into c_requests(server_id, user_id, text, status, ts) values(?,?,?,'pending',?) on conflict(server_id, user_id) do update set text = excluded.text, status = 'pending', ts = excluded.ts", sid, me.id, clean(body.text, 300), now);
+    const staff = await admitters(env, sid), name = (await one(env, 'select username from c_profiles where user_id = ?', me.id)).username;
+    await notifyAll(env, staff.map((uid) => ({ uid, kind: 'request', text: `${name} pide entrar en ${s.name}.` })), me.id, { server: sid });
+    await signal(env, staff, { t: 'server', server: sid });
+    return json({ ok: true });
   }
   if (path === 'join' && method === 'POST') {
     const inv = await one(env, 'select * from c_invites where code = ?', clean(body.code, 20).toLowerCase());

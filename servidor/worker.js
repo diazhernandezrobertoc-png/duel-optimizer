@@ -22,6 +22,7 @@ var parse = (s, d) => {
 var code = () => [...crypto.getRandomValues(new Uint8Array(10))].map((x) => "abcdefghjkmnpqrstuvwxyz23456789"[x % 31]).join("");
 var P = { VIEW: 1, SEND: 2, REACT: 4, ATTACH: 8, MENTION: 16, MESSAGES: 32, TIMEOUT: 64, KICK: 128, BAN: 256, CHANNELS: 512, ROLES: 1024, SERVER: 2048, INVITE: 4096, AUDIT: 8192, REPORTS: 16384 };
 var ALL = 32767;
+var VIS = ["public", "request", "private", "invite"];
 var BASIC = P.VIEW | P.SEND | P.REACT | P.ATTACH;
 var ROLES = [
   ["Administrador", "#e8c15a", 30, ALL & ~P.SERVER, "admin"],
@@ -123,12 +124,13 @@ async function notifyAll(env, items, from, place2) {
     J(rows)
   );
 }
+var admitters = async (env, sid) => (await roster(env, sid)).members.filter((m) => m.perms & P.INVITE).map((m) => m.user_id);
 async function addMember(env, sid, uid, kind = "member") {
   const s = await one(env, "select * from c_servers where id = ?", sid);
   if (await one(env, "select 1 as x from c_bans where server_id = ? and user_id = ?", sid, uid)) fail(403, "Est\xE1s vetado en esta comunidad.");
   if (await one(env, "select 1 as x from c_members where server_id = ? and user_id = ?", sid, uid)) return false;
   if ((await one(env, "select count(*) as n from c_members where server_id = ?", sid)).n >= s.max_members) fail(409, "La comunidad est\xE1 llena.");
-  await run(env, "insert into c_members(server_id, user_id, joined, muted_until) values(?,?,?,0)", sid, uid, Date.now());
+  await batch(env, [q(env, "insert into c_members(server_id, user_id, joined, muted_until) values(?,?,?,0)", sid, uid, Date.now()), q(env, "delete from c_requests where server_id = ? and user_id = ?", sid, uid)]);
   const role = await one(env, "select id from c_roles where server_id = ? and kind = ?", sid, kind);
   await run(env, "insert into c_member_roles(server_id, user_id, role_id) values(?,?,?)", sid, uid, role.id);
   await signal(env, (await roster(env, sid)).members.map((m) => m.user_id), { t: "server", server: sid });
@@ -159,6 +161,7 @@ async function state(env, me) {
   const dmRows = await many(env, "select id from c_dms where a = ? or b = ?", me.id, me.id);
   const keys = [...built.flatMap((x) => x.channels.map((y) => "c" + y.c.id)), ...dmRows.map((d) => "d" + d.id)];
   const unread = new Set((await many(env, "select k.value as channel from json_each(?) k where exists(select 1 from c_messages m where m.channel = k.value and m.id > coalesce((select last_id from c_reads r where r.user_id = ? and r.channel = k.value), 0) and m.deleted = 0 and m.author <> ?)", J(keys), me.id, me.id)).map((x) => x.channel));
+  const asked = await many(env, `select server_id, count(*) as n from c_requests where status = 'pending' and server_id ${IN} group by server_id`, J(built.filter((x) => x.ctx.perms & P.INVITE).map((x) => x.s.id)));
   const strip = ({ server_id, ...x }) => x;
   const servers = built.map(({ s, ctx, channels }) => ({
     id: s.id,
@@ -173,6 +176,7 @@ async function state(env, me) {
     rank: ctx.rank,
     owner: ctx.owner,
     mutedUntil: ctx.member?.muted_until ?? 0,
+    requests: asked.find((a) => a.server_id === s.id)?.n ?? 0,
     categories: cats.filter((c) => c.server_id === s.id).map(strip),
     roles: allRoles.filter((r) => r.server_id === s.id).map(strip),
     channels: channels.map(({ c, perms }) => ({
@@ -358,10 +362,26 @@ async function serverAction(env, me, sid, what, method, body) {
     }
     return json({ invites: await many(env, "select code, expires, max_uses, uses, guest from c_invites where server_id = ? and revoked = 0 and expires > ? order by expires desc", sid, Date.now()) });
   }
+  if (what === "requests") {
+    need3(P.INVITE);
+    if (method === "POST") {
+      const uid = String(body.user), r = await one(env, "select 1 as x from c_requests where server_id = ? and user_id = ? and status = 'pending'", sid, uid);
+      if (!r) fail(409, "Esa solicitud ya no est\xE1 pendiente.");
+      if (body.accept) await addMember(env, sid, uid);
+      else {
+        await run(env, "update c_requests set status = 'rejected', ts = ? where server_id = ? and user_id = ?", Date.now(), sid, uid);
+        await changed();
+      }
+      await notifyAll(env, [{ uid, kind: "invite", text: body.accept ? `Te han aceptado en ${ctx.server.name}. Ya puedes entrar.` : `Tu solicitud para ${ctx.server.name} no se ha aceptado.` }], me.id, { server: body.accept ? sid : null });
+      await signal(env, [uid], { t: "server", server: sid });
+      await audit(env, sid, me.id, body.accept ? "aceptar solicitud" : "rechazar solicitud", (await one(env, "select username from c_profiles where user_id = ?", uid))?.username);
+    }
+    return json({ requests: await many(env, "select r.user_id as id, r.text, r.ts, p.username, p.avatar, p.bio from c_requests r join c_profiles p on p.user_id = r.user_id where r.server_id = ? and r.status = 'pending' order by r.ts limit 100", sid) });
+  }
   if (method !== "POST") fail(405, "No permitido.");
   if (what === "") {
     need3(P.SERVER);
-    const s = ctx.server, vis = ["public", "private", "invite"].includes(body.visibility) ? body.visibility : s.visibility;
+    const s = ctx.server, vis = VIS.includes(body.visibility) ? body.visibility : s.visibility;
     for (const f of [body.icon, body.banner]) if (f) await run(env, "update c_files set place = 'public' where id = ? and owner = ? and place = '' and type like 'image/%'", Number(f), me.id);
     await run(
       env,
@@ -386,7 +406,7 @@ async function serverAction(env, me, sid, what, method, body) {
       `delete from c_messages where channel in ${chans}`,
       `delete from c_reads where channel in ${chans}`,
       "delete from c_overrides where channel_id in (select id from c_channels where server_id = ?)",
-      ...["c_channels", "c_categories", "c_roles", "c_members", "c_member_roles", "c_bans", "c_invites", "c_reports", "c_audit", "c_notifs"].map((t) => `delete from ${t} where server_id = ?`),
+      ...["c_channels", "c_categories", "c_roles", "c_members", "c_member_roles", "c_bans", "c_invites", "c_requests", "c_reports", "c_audit", "c_notifs"].map((t) => `delete from ${t} where server_id = ?`),
       "delete from c_servers where id = ?"
     ].map((sql) => q(env, sql, sid)));
     await signal(env, users, { t: "server", server: sid });
@@ -491,6 +511,7 @@ async function serverAction(env, me, sid, what, method, body) {
       await removeMember(env, sid, t.user_id);
     } else if (a === "ban") {
       need3(P.BAN);
+      await run(env, "delete from c_requests where server_id = ? and user_id = ?", sid, t.user_id);
       await run(env, "insert or replace into c_bans(server_id, user_id, ts, reason) values(?,?,?,?)", sid, t.user_id, Date.now(), clean(body.reason, 200));
       await removeMember(env, sid, t.user_id);
     } else fail(400, "Acci\xF3n desconocida.");
@@ -503,7 +524,7 @@ async function createServer(env, me, body) {
   if (me.role !== "owner") fail(403, "Solo el propietario de DUEL OPTIMIZER crea comunidades.");
   const name = clean(body.name, 60);
   if (!name) fail(400, "Falta el nombre.");
-  const vis = ["public", "private", "invite"].includes(body.visibility) ? body.visibility : "invite";
+  const vis = VIS.includes(body.visibility) ? body.visibility : "invite";
   const sid = await insert(env, "insert into c_servers(name, description, visibility, owner_id, created, max_members, uploads) values(?,?,?,?,?,200,1)", name, clean(body.description, 300), vis, me.id, Date.now());
   const ids2 = (res) => res.map((r) => r.results[0].id);
   const roleIds = ids2(await batch(env, ROLES.map(([n, color, pos2, perms, kind]) => q(env, "insert into c_roles(server_id, name, color, pos, perms, kind) values(?,?,?,?,?,?) returning id", sid, n, color, pos2, perms, kind))));
@@ -587,13 +608,32 @@ async function route(request, env, me, url) {
   if (!await one(env, "select 1 as x from c_profiles where user_id = ?", me.id)) fail(409, "Crea primero tu perfil.");
   let m;
   if (m = path.match(/^files\/(\d+)$/)) return download(env, me, Number(m[1]));
-  if (path === "explore") return json({ servers: await many(env, "select id, name, description, icon from c_servers s where visibility = 'public' and not exists(select 1 from c_members m where m.server_id = s.id and m.user_id = ?) and not exists(select 1 from c_bans b where b.server_id = s.id and b.user_id = ?)", me.id, me.id) });
+  if (path === "explore") return json({ servers: await many(env, "select id, name, description, icon, visibility, (select count(*) from c_members m where m.server_id = s.id) as members, (select status from c_requests r where r.server_id = s.id and r.user_id = ?) as asked from c_servers s where visibility in ('public', 'request') and not exists(select 1 from c_members m where m.server_id = s.id and m.user_id = ?) and not exists(select 1 from c_bans b where b.server_id = s.id and b.user_id = ?) order by members desc, id limit 100", me.id, me.id, me.id) });
   if (path === "servers" && method === "POST") return createServer(env, me, body);
   if ((m = path.match(/^servers\/(\d+)\/join$/)) && method === "POST") {
     const s = await one(env, "select * from c_servers where id = ?", Number(m[1]));
     if (s?.visibility !== "public") fail(403, "Esta comunidad no es p\xFAblica.");
     await addMember(env, s.id, me.id);
     return json({ id: s.id });
+  }
+  if ((m = path.match(/^servers\/(\d+)\/request$/)) && method === "POST") {
+    const sid = Number(m[1]), s = await one(env, "select * from c_servers where id = ?", sid);
+    if (body.cancel) {
+      await run(env, "delete from c_requests where server_id = ? and user_id = ? and status = 'pending'", sid, me.id);
+      if (s) await signal(env, await admitters(env, sid), { t: "server", server: sid });
+      return json({ ok: true });
+    }
+    if (s?.visibility !== "request" || await one(env, "select 1 as x from c_bans where server_id = ? and user_id = ?", sid, me.id)) fail(403, "Esta comunidad no admite solicitudes.");
+    if (await one(env, "select 1 as x from c_members where server_id = ? and user_id = ?", sid, me.id)) fail(409, "Ya est\xE1s dentro.");
+    const old = await one(env, "select status, ts from c_requests where server_id = ? and user_id = ?", sid, me.id), now = Date.now();
+    if (old?.status === "pending") fail(409, "Ya has enviado la solicitud. Falta que la acepten.");
+    if (old && now - old.ts < 7 * 864e5) fail(409, "No se acept\xF3 tu solicitud. Puedes volver a pedirlo pasados 7 d\xEDas.");
+    if ((await one(env, "select count(*) as n from c_requests where user_id = ? and status = 'pending'", me.id)).n >= 10) fail(409, "Tienes demasiadas solicitudes pendientes. Espera a que respondan alguna.");
+    await run(env, "insert into c_requests(server_id, user_id, text, status, ts) values(?,?,?,'pending',?) on conflict(server_id, user_id) do update set text = excluded.text, status = 'pending', ts = excluded.ts", sid, me.id, clean(body.text, 300), now);
+    const staff2 = await admitters(env, sid), name = (await one(env, "select username from c_profiles where user_id = ?", me.id)).username;
+    await notifyAll(env, staff2.map((uid) => ({ uid, kind: "request", text: `${name} pide entrar en ${s.name}.` })), me.id, { server: sid });
+    await signal(env, staff2, { t: "server", server: sid });
+    return json({ ok: true });
   }
   if (path === "join" && method === "POST") {
     const inv = await one(env, "select * from c_invites where code = ?", clean(body.code, 20).toLowerCase());
@@ -701,10 +741,10 @@ var Hub = class {
     }
     if (url.pathname === "/online") return new Response(JSON.stringify(this.online()));
     const user = url.searchParams.get("user"), pair = new WebSocketPair();
-    const first = !this.state.getWebSockets(user).length;
+    const first2 = !this.state.getWebSockets(user).length;
     if (this.state.getWebSockets(user).length > 5) return new Response("Demasiadas conexiones", { status: 429 });
     this.state.acceptWebSocket(pair[1], [user]);
-    if (first) this.send(this.online(), { t: "presence" });
+    if (first2) this.send(this.online(), { t: "presence" });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   webSocketMessage(ws, message) {
@@ -2463,9 +2503,33 @@ var QUIZ = [
   ["ocg", "\xBFPuedes jugar una carta del OCG en un torneo TCG?", "No", "S\xED, con traducci\xF3n", "S\xED, si existe en el TCG"]
 ];
 
+// src/core/pistas.js
+var TRIES = 8;
+var HINTS = 3;
+var KEYS = ["frame", "attr", "race", "level", "atk", "def"];
+var cmp = (v, t) => v === t ? "=" : v < t ? "+" : "-";
+function compare2(g, c) {
+  const ok = g[0] === c[0], r = { id: g[0], name: g[1] };
+  KEYS.forEach((k, i) => {
+    const v = g[i + 2], t = c[i + 2];
+    r[k] = [v, i < 3 ? v === t ? "=" : "x" : cmp(v, t)];
+  });
+  r.arch = ok || g[8].some((a) => c[8].includes(a)) ? "=" : "x";
+  r.ok = ok;
+  return r;
+}
+var first = (c) => [...c[1]][0];
+var words2 = (c) => c[1].split(/\s+/).length;
+function nextHint(c, rows, hints) {
+  if (hints.length >= HINTS) return null;
+  const k = [...KEYS.slice(0, 4), "letter", "atk", "def"].find((x) => !hints.some((h) => h.hint === x) && (x === "letter" ? rows.length < 4 : !rows.some((r) => r[x][1] === "=")));
+  return k ? { hint: k, v: k === "letter" ? first(c) : c[KEYS.indexOf(k) + 2] } : null;
+}
+var letterOf = first;
+var wordsOf = words2;
+
 // server/retos.js
 var DAY4 = 864e5;
-var TRIES = 8;
 var today2 = (now = Date.now()) => Math.floor(now / DAY4);
 var START = 20819;
 var levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + xp / 12.5)) / 2);
@@ -2490,7 +2554,7 @@ var FEATS = [
   ["starlight", `select distinct user_id from m_collection where ${who("user_id")} and user_id not like '%#t' and qty > 0 and json_extract(info, '$.rarity') = 'Starlight Rare'`],
   ["cuarto", `select distinct user_id from m_collection where ${who("user_id")} and user_id not like '%#t' and qty > 0 and json_extract(info, '$.rarity') = 'Quarter Century Secret Rare'`],
   ["carta1", `select distinct user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1`],
-  ["ojo", `select distinct user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1 and tries <= 3`],
+  ["ojo", `select distinct user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1 and tries <= 3 and instr(state, '"hint"') = 0`],
   ["enciclopedia", `select user_id from g_plays where ${who("user_id")} and game = 'card' and won = 1 group by user_id having count(*) >= 30`],
   ["pleno", `select distinct user_id from g_plays where ${who("user_id")} and game = 'quiz' and done = 1 and won = 3`],
   ["cadenas", `select user_id from g_plays where ${who("user_id")} and game = 'quiz' group by user_id having sum(won) >= 50`],
@@ -2546,12 +2610,17 @@ async function dayOf(env, day) {
 }
 var play = async (env, id, day, game) => {
   const p = await one2(env, "select * from g_plays where user_id = ? and day = ? and game = ?", id, day, game);
-  return { tries: p?.tries ?? 0, state: parse3(p?.state, []), done: !!p?.done, won: p?.won ?? 0 };
+  return { tries: p?.tries ?? 0, state: parse3(p?.state, []), raw: p?.state ?? "[]", done: !!p?.done, won: p?.won ?? 0 };
 };
-var keep = async (env, id, day, game, before, state2, done, won2) => !!await one2(env, "insert into g_plays(user_id, day, game, tries, state, done, won) values(?1,?2,?3,?4 + 1,?5,?6,?7) on conflict(user_id, day, game) do update set tries = tries + 1, state = excluded.state, done = excluded.done, won = excluded.won where g_plays.tries = ?4 and g_plays.done = 0 returning tries", id, day, game, before, JSON.stringify(state2), done ? 1 : 0, won2);
+var keep = async (env, id, day, game, before, state2, done, won2, raw) => !!await one2(env, "insert into g_plays(user_id, day, game, tries, state, done, won) values(?1,?2,?3,?4 + 1,?5,?6,?7) on conflict(user_id, day, game) do update set tries = tries + 1, state = excluded.state, done = excluded.done, won = excluded.won where g_plays.tries = ?4 and g_plays.done = 0 and (?8 is null or g_plays.state = ?8) returning tries", id, day, game, before, JSON.stringify(state2), done ? 1 : 0, won2, raw ?? null);
 var gain = (env, id, k, ref, pts, day) => run2(env, "insert or ignore into g_xp(user_id, k, ref, pts, day) values(?,?,?,?,?)", id, k, String(ref), pts, day);
+var split = (state2) => ({ rows: state2.filter((x) => !x.hint), hints: state2.filter((x) => x.hint) });
+var prize = (n, h) => Math.max(20, 65 - 5 * n - 5 * h);
 var shown = (c) => ({ id: c[0], name: c[1] });
-var cardView = (d, p) => ({ tries: p.tries, max: TRIES, rows: p.state, done: p.done, won: !!p.won, hint: p.tries >= 4 || p.done ? [...d.card[1]][0] : null, words: p.tries >= 6 || p.done ? d.card[1].split(/\s+/).length : null, answer: p.done ? shown(d.card) : null });
+var cardView = (d, p) => {
+  const { rows, hints } = split(p.state);
+  return { hints, left: p.done ? 0 : HINTS - hints.length, more: !p.done && !!nextHint(d.card, rows, hints), tries: p.tries, max: TRIES, rows, done: p.done, won: !!p.won, hint: p.tries >= 4 || p.done ? letterOf(d.card) : null, words: p.tries >= 6 || p.done ? wordsOf(d.card) : null, answer: p.done ? shown(d.card) : null };
+};
 var quizView = (d, p) => ({ done: p.done, won: p.won, questions: d.quiz.map(([i, order], k) => {
   const a = p.state[k];
   return k > p.state.length ? null : { q: QUIZ[i][1], options: order.map((o) => QUIZ[i][2 + o]), picked: a ?? null, right: a === void 0 ? null : order.indexOf(0), rule: a === void 0 ? null : QUIZ[i][0] };
@@ -2575,11 +2644,22 @@ var games = safe(async (request, env, me, tools) => {
     const id = int(x.id, 1, 9e8);
     if (!id) fail2(400, "Elige una carta.");
     if (p.state.some((r) => r.id === id)) fail2(409, "Esa carta ya la has probado.");
-    const cmp = (v, t) => v === t ? "=" : v < t ? "+" : "-", arch = (Array.isArray(x.arch) ? x.arch : []).slice(0, 12).map(String), ok = id === c[0], mine3 = { id, name: clean2(x.name, 80), frame: [text2(x.frame), text2(x.frame) === c[2] ? "=" : "x"], attr: [text2(x.attr), text2(x.attr) === c[3] ? "=" : "x"], race: [text2(x.race), text2(x.race) === c[4] ? "=" : "x"], level: [num(x.level), cmp(num(x.level), c[5])], atk: [num(x.atk), cmp(num(x.atk), c[6])], def: [num(x.def), cmp(num(x.def), c[7])], arch: ok || arch.some((a) => c[8].includes(a)) ? "=" : "x", ok };
-    const n = p.tries + 1, done = ok || n >= TRIES, state2 = [...p.state, mine3];
-    if (!await keep(env, me.id, day, "card", p.tries, state2, done, ok ? 1 : 0)) fail2(409, "Ese intento ya est\xE1 contado. Actualiza.");
-    if (done) await gain(env, me.id, "carta", day, ok ? 65 - 5 * n : 10, day);
-    return json3({ card: cardView(d, { tries: n, state: state2, done, won: ok ? 1 : 0 }), gained: done ? ok ? 65 - 5 * n : 10 : 0 });
+    const { rows, hints } = split(p.state), mine3 = compare2([id, clean2(x.name, 80), text2(x.frame), text2(x.attr), text2(x.race), num(x.level), num(x.atk), num(x.def), (Array.isArray(x.arch) ? x.arch : []).slice(0, 12).map(String)], c);
+    const n = p.tries + 1, done = mine3.ok || n >= TRIES, state2 = [...rows, mine3, ...hints], pts = mine3.ok ? prize(n, hints.length) : 10;
+    if (!await keep(env, me.id, day, "card", p.tries, state2, done, mine3.ok ? 1 : 0, p.raw)) fail2(409, "Ese intento ya est\xE1 contado. Actualiza.");
+    if (done) await gain(env, me.id, "carta", day, pts, day);
+    return json3({ card: cardView(d, { tries: n, state: state2, done, won: mine3.ok ? 1 : 0 }), gained: done ? pts : 0 });
+  }
+  if (path === "hint" && post) {
+    const d = await dayOf(env, day), p = await play(env, me.id, day, "card"), { rows, hints } = split(p.state);
+    if (b.day !== void 0 && b.day !== day - START + 1) fail2(409, "Ya hay un reto nuevo. Actualiza.");
+    if (p.done) fail2(409, "Ya has terminado el reto de hoy.");
+    if (b.h !== hints.length) fail2(409, "Esa pista ya la tienes. Actualiza.");
+    const h = nextHint(d.card, rows, hints);
+    if (!h) fail2(409, "No quedan m\xE1s pistas.");
+    const state2 = [...p.state, h];
+    if (!await one2(env, "insert into g_plays(user_id, day, game, tries, state) values(?1,?2,'card',0,?3) on conflict(user_id, day, game) do update set state = excluded.state where g_plays.state = ?4 and g_plays.done = 0 returning tries", me.id, day, JSON.stringify(state2), p.raw)) fail2(409, "Esa pista ya la tienes. Actualiza.");
+    return json3({ card: cardView(d, { ...p, state: state2 }) });
   }
   if (path === "quiz" && post) {
     const d = await dayOf(env, day), p = await play(env, me.id, day, "quiz"), k = p.state.length, o = int(b.option, 0, 2);
@@ -2592,9 +2672,9 @@ var games = safe(async (request, env, me, tools) => {
     return json3({ quiz: quizView(d, { state: state2, done, won: won2 }), right, gained: right ? 15 : 0 });
   }
   if (path === "ranking" && !post) {
-    const month = url.searchParams.get("k") !== "all", t = new Date(now), first = Math.floor(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / DAY4), ok = "join users u on u.id = x.user_id join c_profiles p on p.user_id = x.user_id left join g_users g on g.user_id = x.user_id where u.status = 'active' and coalesce(g.hidden, 0) = 0";
-    const list = await many2(env, month ? `select x.user_id as id, p.username, p.avatar, g.xp, sum(x.pts) as pts from g_xp x ${ok} and x.day >= ? group by x.user_id order by pts desc, p.username limit 50` : `select x.user_id as id, p.username, p.avatar, x.xp, x.xp as pts from g_users x ${ok} and x.xp > ? order by x.xp desc, p.username limit 50`, month ? first : 0);
-    return json3({ list: list.map(({ id, xp, ...r }, i) => ({ ...r, rank: i + 1, level: levelOf(xp), mine: id === me.id })), since: first * DAY4 });
+    const month = url.searchParams.get("k") !== "all", t = new Date(now), first2 = Math.floor(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / DAY4), ok = "join users u on u.id = x.user_id join c_profiles p on p.user_id = x.user_id left join g_users g on g.user_id = x.user_id where u.status = 'active' and coalesce(g.hidden, 0) = 0";
+    const list = await many2(env, month ? `select x.user_id as id, p.username, p.avatar, g.xp, sum(x.pts) as pts from g_xp x ${ok} and x.day >= ? group by x.user_id order by pts desc, p.username limit 50` : `select x.user_id as id, p.username, p.avatar, x.xp, x.xp as pts from g_users x ${ok} and x.xp > ? order by x.xp desc, p.username limit 50`, month ? first2 : 0);
+    return json3({ list: list.map(({ id, xp, ...r }, i) => ({ ...r, rank: i + 1, level: levelOf(xp), mine: id === me.id })), since: first2 * DAY4 });
   }
   if (path === "hidden" && post) {
     await run2(env, "insert into g_users(user_id, hidden) values(?,?) on conflict(user_id) do update set hidden = excluded.hidden", me.id, b.on ? 1 : 0);
@@ -2666,8 +2746,8 @@ async function create2(env, me, b, tools) {
   if (deck && (deck.main.length < 40 || deckName.length < 2)) fail2(400, "El mazo necesita nombre y al menos 40 cartas en el Main Deck.");
   if (!deck && text2.length < 2 && !b.image) fail2(400, "Escribe algo.");
   if (b.image) image2 = (await one2(env, "update c_files set place = 'public' where id = ? and owner = ? and place = '' and type like 'image/%' returning id", int(b.image, 1, 1e12), me.id))?.id ?? fail2(400, "Esa imagen no es v\xE1lida.");
-  const words2 = (Array.isArray(b.words) ? b.words : []).slice(0, 12).map((x) => clean2(x, 50));
-  const r = await one2(env, "insert into p_posts(user_id, kind, text, deck, deck_name, style, tags, search, image, created) values(?,?,?,?,?,?,?,?,?,?) returning id", me.id, deck ? "deck" : "post", text2, deck ? JSON.stringify(deck) : null, deckName, style, tags.join("|"), searchOf({ text: text2, deckName, tags, deck, words: words2 }), image2, now);
+  const words3 = (Array.isArray(b.words) ? b.words : []).slice(0, 12).map((x) => clean2(x, 50));
+  const r = await one2(env, "insert into p_posts(user_id, kind, text, deck, deck_name, style, tags, search, image, created) values(?,?,?,?,?,?,?,?,?,?) returning id", me.id, deck ? "deck" : "post", text2, deck ? JSON.stringify(deck) : null, deckName, style, tags.join("|"), searchOf({ text: text2, deckName, tags, deck, words: words3 }), image2, now);
   return json3({ id: r.id });
 }
 async function tell2(env, me, id, what, tools) {
@@ -2902,7 +2982,7 @@ async function statusAdmin(request, env, me, tools, online2) {
   return json4({ now, counts, online: online2, backup: await read3(env, "copias:estado"), copies, errors: await many3(env.DB, "select place, msg, n, first, last, seen from errors order by last desc limit 40"), size: { main: await size(env.DB).catch(() => null), images: await size(env.IMG).catch(() => null) } });
 }
 async function personal2(env, me) {
-  const id = me.id, T = { perfil: ["select username, bio, dms, presence from c_profiles where user_id = ?", id], modalidades: ["select kind, status, about, created, decided, reason from badges where user_id = ?", id], avisos: ["select ts, text, seen from notifications where user_id = ?", id], sesiones: ["select expires from sessions where user_id = ?", id], coleccion_e_inventario: ["select print_id, edition, condition, qty, cost, notes, info, created from m_collection where user_id in (?, ?)", id, id + "#t"], anuncios: ["select id, name, code, rarity, condition, price, qty, held, status, comment, created from m_listings where user_id = ?", id], operaciones: ["select id, case when buyer = ?1 then 'compra' else 'venta' end as tipo, kind, qty, price, status, info, created, updated from m_orders where buyer = ?1 or seller = ?1", id], carrito: ["select listing_id, qty, seen, added from m_cart where user_id = ?", id], tienda: ["select * from s_shops where user_id = ?", id], eventos_de_tienda: ["select title, starts, place, text, url, status from s_events where user_id = ?", id], importaciones: ["select name, rule, total, ok, failed, created from s_imports where user_id = ?", id], consultas_a_jueces: ["select id, kind, data, question, status, verdict, explain, bases, created, answered from j_asks where user_id = ?", id], respuestas_como_juez: ["select id, verdict, explain, answered from j_asks where judge = ?", id], torneos: ["select e.title, e.starts, t.status, t.rank, t.deck from t_players t join t_events e on e.id = t.event_id where t.user_id = ?", id], torneos_organizados: ["select title, place, starts, status from t_events where user_id = ?", id], publicaciones: ["select id, kind, text, deck_name, deck, tags, status, created, edited from p_posts where user_id = ?", id], comentarios: ["select post_id, text, created from p_comments where user_id = ?", id], me_gusta_y_favoritos: ["select post_id, kind, ts from p_marks where user_id = ?", id], retos: ["select day, game, tries, done, won from g_plays where user_id = ?", id], experiencia: ["select k, pts, day from g_xp where user_id = ?", id], logros: ["select k, ts from g_feats where user_id = ?", id], comunidades: ["select s.name, m.joined from c_members m join c_servers s on s.id = m.server_id where m.user_id = ?", id], mensajes: ["select channel, text, ts, edited from c_messages where author = ? and deleted = 0", id], archivos: ["select name, type, size, ts from c_files where owner = ?", id], bloqueos: ["select count(*) as personas_bloqueadas from c_blocks where user_id = ?", id] };
+  const id = me.id, T = { perfil: ["select username, bio, dms, presence from c_profiles where user_id = ?", id], modalidades: ["select kind, status, about, created, decided, reason from badges where user_id = ?", id], solicitudes_a_comunidades: ["select server_id, text, status, ts from c_requests where user_id = ?", id], avisos: ["select ts, text, seen from notifications where user_id = ?", id], sesiones: ["select expires from sessions where user_id = ?", id], coleccion_e_inventario: ["select print_id, edition, condition, qty, cost, notes, info, created from m_collection where user_id in (?, ?)", id, id + "#t"], anuncios: ["select id, name, code, rarity, condition, price, qty, held, status, comment, created from m_listings where user_id = ?", id], operaciones: ["select id, case when buyer = ?1 then 'compra' else 'venta' end as tipo, kind, qty, price, status, info, created, updated from m_orders where buyer = ?1 or seller = ?1", id], carrito: ["select listing_id, qty, seen, added from m_cart where user_id = ?", id], tienda: ["select * from s_shops where user_id = ?", id], eventos_de_tienda: ["select title, starts, place, text, url, status from s_events where user_id = ?", id], importaciones: ["select name, rule, total, ok, failed, created from s_imports where user_id = ?", id], consultas_a_jueces: ["select id, kind, data, question, status, verdict, explain, bases, created, answered from j_asks where user_id = ?", id], respuestas_como_juez: ["select id, verdict, explain, answered from j_asks where judge = ?", id], torneos: ["select e.title, e.starts, t.status, t.rank, t.deck from t_players t join t_events e on e.id = t.event_id where t.user_id = ?", id], torneos_organizados: ["select title, place, starts, status from t_events where user_id = ?", id], publicaciones: ["select id, kind, text, deck_name, deck, tags, status, created, edited from p_posts where user_id = ?", id], comentarios: ["select post_id, text, created from p_comments where user_id = ?", id], me_gusta_y_favoritos: ["select post_id, kind, ts from p_marks where user_id = ?", id], retos: ["select day, game, tries, done, won from g_plays where user_id = ?", id], experiencia: ["select k, pts, day from g_xp where user_id = ?", id], logros: ["select k, ts from g_feats where user_id = ?", id], comunidades: ["select s.name, m.joined from c_members m join c_servers s on s.id = m.server_id where m.user_id = ?", id], mensajes: ["select channel, text, ts, edited from c_messages where author = ? and deleted = 0", id], archivos: ["select name, type, size, ts from c_files where owner = ?", id], bloqueos: ["select count(*) as personas_bloqueadas from c_blocks where user_id = ?", id] };
   const keys = Object.keys(T), r = await env.DB.batch(keys.map((k) => env.DB.prepare(T[k][0]).bind(...T[k].slice(1)))), saved = await one3(env, "select data from saves where user_id = ?", id), { salt, hash, notes, ...account } = me;
   return { aplicacion: "DUEL OPTIMIZER", fecha: (/* @__PURE__ */ new Date()).toISOString(), cuenta: { correo: account.name, rol: account.role, estado: account.status, alta: account.created }, mazos_y_herramientas: parse4(saved?.data, null), ...Object.fromEntries(keys.map((k, i) => [k, r[i].results])) };
 }
@@ -3068,7 +3148,7 @@ async function removeAccount(env, me) {
     ["delete from c_dms where a = ? or b = ?", id, id],
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ["delete from c_blocks where user_id = ? or blocked = ?", id, id],
-    ...["c_members", "c_member_roles", "c_bans", "c_reads", "c_prefs", "c_notifs", "c_profiles", "saves", "notifications", "badges", "sessions"].map((t) => [`delete from ${t} where user_id = ?`, id]),
+    ...["c_members", "c_member_roles", "c_bans", "c_requests", "c_reads", "c_prefs", "c_notifs", "c_profiles", "saves", "notifications", "badges", "sessions"].map((t) => [`delete from ${t} where user_id = ?`, id]),
     ...forgetGames(id),
     ...forgetJudge(id),
     ...forgetPlayer(id),
@@ -3482,7 +3562,7 @@ async function handle(request, env) {
     const file = path === "/" ? "/index.html" : path;
     if (!/^\/(data\/)?[\w.-]+$/.test(file)) return new Response("No encontrado", { status: 404 });
     if (file === "/data/ban.json") return await banFile(env);
-    const r = await fetch(file.startsWith("/data/") ? await dataBase(env) + file.slice(5) : env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
+    const r = await fetch(file.startsWith("/data/") && file !== "/data/retos.json" ? await dataBase(env) + file.slice(5) : env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });
     if (!r.ok) return new Response("No encontrado", { status: 404 });
     return new Response(r.body, { headers: { "content-type": TYPES[file.split(".").pop()] ?? "application/octet-stream", "cache-control": "no-cache" } });
   } catch (e) {

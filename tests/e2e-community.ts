@@ -46,7 +46,7 @@ import { d1 } from './d1';
 
   // El propietario crea la comunidad y una invitación
   await btn(dueno, 'Comunidad').click(); await profile(dueno, 'Fundador');
-  await btn(dueno, 'Añadir comunidad').click(); await btn(dueno, 'Crear una comunidad').click();
+  await btn(dueno, 'Buscar comunidades').click(); await btn(dueno, 'Crear una comunidad').click();
   await dueno.getByLabel('Nombre').fill('Duelistas Gran Canaria'); await dueno.getByLabel('Descripción').fill('TCG físico'); await sheet(dueno).getByRole('button', { name: 'Crear comunidad' }).click();
   await btn(dueno, /construcción-de-mazos/).waitFor();
   await btn(dueno, 'Menú de la comunidad').click(); await btn(dueno, 'Invitar').click(); await btn(dueno, 'Crear enlace de invitación').click();
@@ -57,6 +57,13 @@ import { d1 } from './d1';
   await btn(ana, /general/).waitFor(); await ana.screenshot({ path: '/tmp/c-canales.png' });
   await btn(dueno, /general/).click(); await btn(ana, /general/).click();
   await dueno.getByText('En línea').waitFor();
+
+  // Otra persona la encuentra, pide entrar y la aceptan en vivo
+  await close(dueno).catch(() => {}); await btn(dueno, 'Menú de la comunidad').click(); await btn(dueno, 'Ajustes de la comunidad').click(); await dueno.getByLabel('Acceso').selectOption('invite'); await btn(dueno, 'Guardar').click(); await btn(dueno, 'Menú de la comunidad').click(); await dueno.getByText('Esta comunidad está oculta').waitFor(); await btn(dueno, 'Permitir solicitudes').click(); await dueno.getByText('Esta comunidad está oculta').waitFor({ state: 'detached' }); await close(dueno);
+  const eva = await page(); await signup(eva, 'eva@prueba.com'); await eva.getByText('Herramientas').waitFor(); await btn(eva, 'Comunidad').click(); await profile(eva, 'Eva');
+  await btn(eva, 'Solicitar entrar').waitFor(); await eva.screenshot({ path: '/tmp/c-buscar.png' }); await btn(eva, 'Solicitar entrar').click(); await eva.getByLabel('Preséntate (opcional)').fill('Juego en Telde'); await btn(eva, 'Enviar solicitud').click(); await eva.getByText('Solicitud enviada.').waitFor(); await eva.screenshot({ path: '/tmp/c-pedida.png' });
+  await btn(dueno, 'Una persona quiere entrar').click(); await dueno.getByText('Juego en Telde').waitFor(); await dueno.screenshot({ path: '/tmp/c-aceptar.png' }); await btn(dueno, 'Aceptar').click(); await dueno.getByText('No hay solicitudes pendientes.').waitFor(); await close(dueno); await btn(eva, 'Duelistas Gran Canaria').click(); await btn(eva, /general/).waitFor(); assert.deepEqual(eva.errors, []); console.log('solicitud de entrada OK');
+  await btn(dueno, /general/).click();
 
   // Tiempo real en los dos sentidos
   const write = async (p: any, text: string) => { await p.getByPlaceholder(/Mensaje en/).fill(text); await btn(p, 'Enviar').click(); };

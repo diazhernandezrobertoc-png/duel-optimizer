@@ -175,3 +175,9 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - **Duelo de reglas**: tres preguntas al día de `server/preguntas.js`, cada una ligada a su regla del Centro de Reglas.
 - **Experiencia**: cada motivo cuenta una vez y con tope. 22 logros. No se pierde nada por no entrar ni se puede comprar. Cada persona puede ocultarse de la clasificación.
 - El día cambia a las 00:00 UTC. Pendiente, según lo acordado: temporadas con cada lista de prohibidas, reputación y reto semanal.
+
+## Entrada a comunidades, ser juez y retos más fáciles (1-1-2027)
+- **Comunidades**: nuevo acceso «Con solicitud» (`server/solicitudes.sql`, tabla `c_requests`). Aparecen en la lista; quien puede invitar acepta o rechaza. Tras un rechazo se espera 7 días. Las que ya existían no cambian de visibilidad solas.
+- **Ser juez / organizador**: la solicitud está también en Reglas y Jueces y en Torneos.
+- **Adivina la carta**: lista de cartas posibles que se descarta sola, 3 pistas por partida (5 de experiencia menos cada una) y práctica sin límite. Reglas comunes a servidor y pantalla en `src/core/pistas.js`. En 1.500 partidas simuladas eligiendo al azar entre las posibles, la media es de unos 4 intentos sin pistas y ninguna pasó de 8.
+- **Versión nueva**: si la app está abierta cuando hay una actualización, sale un botón para cargarla.
