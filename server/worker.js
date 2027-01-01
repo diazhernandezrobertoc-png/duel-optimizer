@@ -1,5 +1,6 @@
 // Worker independiente "duel-optimizer": archivos, imágenes, cuentas con aprobación, administración y Claude.
 import { community, Hub } from './community.js';
+import { market, forget } from './market.js';
 export { Hub };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
@@ -159,6 +160,7 @@ async function removeAccount(env, me) {
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ['delete from c_blocks where user_id = ? or blocked = ?', id, id],
     ...['c_members', 'c_member_roles', 'c_bans', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
+    ...forget(id),
     ['delete from settings where k in (?, ?)', 'rec:' + id, 'saludo:' + id],
     ['update events set actor = ? where actor = ?', gone, me.name], ['update events set target = ? where target = ?', gone, me.name],
     ["delete from users where id = ? and role <> 'owner'", id],
@@ -409,9 +411,11 @@ async function api(request, env, path) {
   }
 
   if (path.startsWith('/api/c/')) return community(request, env, me);
+  if (path.startsWith('/api/m/')) return market(request, env, me, { allow, notify, log });
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
   if (path.startsWith('/api/admin/')) {
     if (!staff) return fail(403, 'Sin permiso.');
+    if (path.startsWith('/api/admin/market/')) return market(request, env, me, { allow, notify, log }, true);
     if (path === '/api/admin/users' && method === 'GET') {
       const users = await many(env, 'select * from users order by created desc limit 500');
       return json({ users: users.map((u) => ({ ...pub(u), notes: u.notes ?? '' })) });
@@ -501,6 +505,7 @@ async function handle(request, env) {
     const m = path.match(/^\/img\/(\d{1,10})\.jpg$/);
     if (m) return await image(env, Number(m[1]));
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('No permitido', { status: 405 });
+    if (path === '/market' || path === '/mercado') return new Response(null, { status: 302, headers: { location: '/#/mercado' } });
     const file = path === '/' ? '/index.html' : path;
     if (!/^\/(data\/)?[\w.-]+$/.test(file)) return new Response('No encontrado', { status: 404 });
     const r = await fetch(env.SRC_BASE + file, { cf: { cacheEverything: true, cacheTtl: 300 } });

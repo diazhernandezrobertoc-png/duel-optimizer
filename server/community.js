@@ -460,6 +460,15 @@ async function download(env, me, id) {
     'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cache-control': 'private, max-age=3600' } });
 }
 
+/** Mensaje de una operación del Mercado en la conversación privada de las dos personas. */
+export async function deal(env, me, other, text) {
+  const [a, b] = [me.id, other].sort();
+  await run(env, 'insert or ignore into c_dms(a, b) values(?,?)', a, b);
+  const key = 'd' + (await one(env, 'select id from c_dms where a = ? and b = ?', a, b)).id;
+  await send(env, me, await room(env, key, me), { text });
+  return key;
+}
+
 async function route(request, env, me, url) {
   const path = url.pathname.slice('/api/c/'.length), method = request.method;
   if (path === 'ws') {

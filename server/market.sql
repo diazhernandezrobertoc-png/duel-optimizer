@@ -1,0 +1,17 @@
+-- Mercado: tablas propias (m_*). Solo añade; no toca las existentes. Los importes van en céntimos de euro.
+create table if not exists m_collection (id integer primary key autoincrement, user_id text not null, print_id text not null, card_id integer not null, edition text not null default '', condition integer not null check (condition between 1 and 4), qty integer not null check (qty >= 0), cost integer, notes text not null default '', info text not null, created integer not null, updated integer not null, unique (user_id, print_id, edition, condition));
+create table if not exists m_listings (id integer primary key autoincrement, item_id integer not null, user_id text not null, print_id text not null, card_id integer not null, edition text not null default '', condition integer not null check (condition between 1 and 4), price integer not null check (price > 0), qty integer not null check (qty >= 0), held integer not null default 0 check (held >= 0), comment text not null default '', status text not null, featured integer not null default 0, name text not null, name_en text not null, search text not null, archetypes text not null default '', code text not null, set_name text not null, rarity text not null, lang text not null, art text not null default '', created integer not null, updated integer not null);
+create index if not exists m_listings_open on m_listings(status, created);
+create index if not exists m_listings_card on m_listings(card_id, status);
+create index if not exists m_listings_user on m_listings(user_id, status);
+create index if not exists m_listings_item on m_listings(item_id);
+create table if not exists m_orders (id integer primary key autoincrement, listing_id integer not null, buyer text not null, seller text not null, kind text not null, qty integer not null check (qty > 0), price integer not null check (price > 0), status text not null, turn text not null, seller_done integer not null default 0, buyer_done integer not null default 0, rev integer not null default 1, info text not null, created integer not null, updated integer not null, expires integer not null);
+create index if not exists m_orders_buyer on m_orders(buyer, status);
+create index if not exists m_orders_seller on m_orders(seller, status);
+create index if not exists m_orders_due on m_orders(status, expires);
+create table if not exists m_steps (id integer primary key autoincrement, order_id integer not null, ts integer not null, actor text not null, action text not null, price integer, qty integer, text text not null default '');
+create index if not exists m_steps_order on m_steps(order_id);
+create table if not exists m_reports (id integer primary key autoincrement, listing_id integer not null, seller text not null, reporter text not null, reason text not null, ts integer not null, status text not null, result text not null default '');
+create table if not exists m_bans (user_id text primary key, reason text not null, ts integer not null, by_user text not null);
+create table if not exists m_prints (id text primary key, card_id integer not null, lang text not null, code text not null, set_name text not null, rarity text not null, art text not null default '', finish text not null default '', product text not null default '', status text not null, trust text not null, source text not null, source_id text not null default '', checked integer not null, notes text not null default '', merged_into text, by_user text not null);
+create index if not exists m_prints_card on m_prints(card_id);
