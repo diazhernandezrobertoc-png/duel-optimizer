@@ -1,0 +1,1296 @@
+{
+ "region": "TCG Europa",
+ "format": "Avanzado",
+ "source": "https://www.yugioh-card.com/eu/es/play/forbidden-and-limited-list/",
+ "retrieved": "2027-01-01",
+ "date": "2026-10-19",
+ "limits": {
+  "4023": 1,
+  "4024": 1,
+  "4025": 1,
+  "4026": 1,
+  "4027": 1,
+  "4426": 0,
+  "4678": 1,
+  "4812": 0,
+  "4821": 1,
+  "4842": 1,
+  "4844": 0,
+  "4851": 0,
+  "4861": 1,
+  "4885": 0,
+  "4891": 0,
+  "4900": 0,
+  "4901": 0,
+  "4907": 0,
+  "4910": 0,
+  "4911": 0,
+  "4960": 0,
+  "5008": 0,
+  "5123": 0,
+  "5127": 0,
+  "5236": 1,
+  "5247": 0,
+  "5328": 1,
+  "5371": 0,
+  "5389": 0,
+  "5399": 0,
+  "5406": 0,
+  "5446": 0,
+  "5474": 1,
+  "5530": 1,
+  "5537": 1,
+  "5576": 1,
+  "5594": 0,
+  "5605": 0,
+  "5622": 0,
+  "5657": 0,
+  "5671": 0,
+  "5724": 0,
+  "5740": 1,
+  "5788": 1,
+  "5868": 0,
+  "5906": 0,
+  "5916": 0,
+  "5945": 0,
+  "5980": 1,
+  "6078": 0,
+  "6161": 1,
+  "6444": 1,
+  "6654": 0,
+  "6883": 0,
+  "6884": 0,
+  "6885": 0,
+  "6886": 0,
+  "6901": 1,
+  "6904": 1,
+  "7386": 0,
+  "7405": 0,
+  "7601": 1,
+  "7652": 0,
+  "7916": 0,
+  "7934": 0,
+  "7969": 0,
+  "8085": 0,
+  "8102": 0,
+  "8159": 0,
+  "8197": 1,
+  "8283": 0,
+  "8318": 0,
+  "8334": 0,
+  "8440": 0,
+  "8472": 0,
+  "8515": 0,
+  "8602": 1,
+  "8732": 0,
+  "8733": 0,
+  "8809": 0,
+  "8823": 1,
+  "8824": 1,
+  "9153": 0,
+  "9279": 1,
+  "9350": 1,
+  "9455": 0,
+  "9554": 1,
+  "9742": 0,
+  "9778": 1,
+  "9821": 0,
+  "9822": 1,
+  "9860": 0,
+  "9957": 0,
+  "9963": 1,
+  "10001": 1,
+  "10007": 0,
+  "10216": 1,
+  "10332": 0,
+  "10354": 0,
+  "10480": 0,
+  "10537": 0,
+  "10695": 0,
+  "10992": 1,
+  "11011": 0,
+  "11015": 1,
+  "11159": 0,
+  "11195": 0,
+  "11296": 0,
+  "11384": 0,
+  "11408": 1,
+  "11518": 0,
+  "11651": 0,
+  "11840": 1,
+  "11851": 1,
+  "11932": 0,
+  "12070": 1,
+  "12074": 0,
+  "12080": 0,
+  "12108": 0,
+  "12258": 0,
+  "12302": 0,
+  "12303": 0,
+  "12321": 0,
+  "12412": 0,
+  "12433": 0,
+  "12441": 1,
+  "12466": 1,
+  "12668": 0,
+  "12749": 1,
+  "12763": 1,
+  "12786": 0,
+  "12801": 1,
+  "12825": 0,
+  "12900": 0,
+  "12906": 1,
+  "12960": 0,
+  "12978": 1,
+  "13077": 0,
+  "13081": 0,
+  "13163": 0,
+  "13166": 0,
+  "13346": 1,
+  "13398": 0,
+  "13419": 0,
+  "13447": 0,
+  "13492": 0,
+  "13500": 0,
+  "13507": 0,
+  "13508": 0,
+  "13554": 1,
+  "13597": 0,
+  "13598": 0,
+  "13602": 0,
+  "13616": 1,
+  "13619": 0,
+  "13622": 0,
+  "13671": 2,
+  "13674": 1,
+  "13710": 0,
+  "13764": 0,
+  "13814": 1,
+  "13824": 0,
+  "13836": 0,
+  "14114": 0,
+  "14128": 0,
+  "14130": 0,
+  "14314": 0,
+  "14337": 0,
+  "14496": 0,
+  "14564": 0,
+  "14627": 0,
+  "14721": 1,
+  "14740": 0,
+  "14856": 0,
+  "14906": 0,
+  "14932": 0,
+  "14935": 0,
+  "14940": 0,
+  "14944": 0,
+  "14952": 0,
+  "14994": 0,
+  "15034": 0,
+  "15035": 0,
+  "15277": 0,
+  "15296": 0,
+  "15472": 1,
+  "15478": 1,
+  "15528": 0,
+  "15756": 1,
+  "15861": 1,
+  "15866": 1,
+  "15994": 0,
+  "16243": 1,
+  "16256": 1,
+  "16386": 0,
+  "16541": 1,
+  "17066": 1,
+  "17414": 1,
+  "17415": 1,
+  "17416": 1,
+  "17430": 1,
+  "17444": 0,
+  "17451": 0,
+  "17472": 0,
+  "17603": 1,
+  "17604": 1,
+  "17605": 0,
+  "17606": 0,
+  "17726": 0,
+  "17762": 1,
+  "17764": 1,
+  "18191": 0,
+  "18511": 0,
+  "18524": 2,
+  "18664": 0,
+  "19027": 1,
+  "19199": 0,
+  "19859": 1,
+  "19886": 0,
+  "19900": 1,
+  "19901": 1,
+  "19932": 0,
+  "20037": 1,
+  "20214": 1,
+  "20222": 0,
+  "20427": 0,
+  "20506": 0,
+  "20572": 2,
+  "20574": 2,
+  "20575": 1,
+  "20578": 1,
+  "20582": 1,
+  "20584": 1,
+  "20586": 0,
+  "20588": 2,
+  "21349": 0,
+  "21354": 2,
+  "21358": 1,
+  "21359": 2,
+  "21361": 1,
+  "21362": 1,
+  "21365": 1,
+  "21368": 0,
+  "21371": 1,
+  "21377": 1,
+  "21385": 1,
+  "21433": 1,
+  "21791": 0,
+  "21827": 1,
+  "22117": 0,
+  "22531": 0,
+  "22559": 0,
+  "22565": 1,
+  "22743": 1,
+  "22953": 1,
+  "22992": 0
+ },
+ "names": {
+  "4023": [
+   "Right Leg of the Forbidden One",
+   "Pierna Derecha del Prohibido"
+  ],
+  "4024": [
+   "Left Leg of the Forbidden One",
+   "Pierna Izquierda del Prohibido"
+  ],
+  "4025": [
+   "Right Arm of the Forbidden One",
+   "Brazo Derecho del Prohibido"
+  ],
+  "4026": [
+   "Left Arm of the Forbidden One",
+   "Brazo Izquierdo del Prohibido"
+  ],
+  "4027": [
+   "Exodia the Forbidden One",
+   "Exodia, el Prohibido"
+  ],
+  "4426": [
+   "Cyber-Stein",
+   "Ciberstein"
+  ],
+  "4678": [
+   "Harpie's Feather Duster",
+   "Polvo de Pluma de Arpía"
+  ],
+  "4812": [
+   "Graceful Charity",
+   "Caridad Grácil"
+  ],
+  "4821": [
+   "Card Destruction",
+   "Destrucción de la Carta"
+  ],
+  "4842": [
+   "Monster Reborn",
+   "Monstruo Renacido"
+  ],
+  "4844": [
+   "Pot of Greed",
+   "Olla de la Codicia"
+  ],
+  "4851": [
+   "Ultimate Offering",
+   "Ofrenda Final"
+  ],
+  "4861": [
+   "Solemn Judgment",
+   "Juicio Solemne"
+  ],
+  "4885": [
+   "Last Will",
+   "Última Voluntad"
+  ],
+  "4891": [
+   "Heavy Storm",
+   "Tormenta Fuerte"
+  ],
+  "4900": [
+   "Confiscation",
+   "Confiscación"
+  ],
+  "4901": [
+   "Delinquent Duo",
+   "Dúo de Delincuentes"
+  ],
+  "4907": [
+   "The Forceful Sentry",
+   "El Centinela Enérgico"
+  ],
+  "4910": [
+   "Giant Trunade",
+   "Tornado Gigante"
+  ],
+  "4911": [
+   "Painful Choice",
+   "Elección Dolorosa"
+  ],
+  "4960": [
+   "Imperial Order",
+   "Orden Imperial"
+  ],
+  "5008": [
+   "Anti-Spell Fragrance",
+   "Fragancia Anti-Hechizos"
+  ],
+  "5123": [
+   "Card of Safe Return",
+   "Carta de Retorno Seguro"
+  ],
+  "5127": [
+   "Cold Wave",
+   "Oleada Fría"
+  ],
+  "5236": [
+   "Foolish Burial",
+   "Entierro Insensato"
+  ],
+  "5247": [
+   "Jowgen the Spiritualist",
+   "Jowgen el Espiritualista"
+  ],
+  "5328": [
+   "Reinforcement of the Army",
+   "Refuerzo del Ejército"
+  ],
+  "5371": [
+   "Fiber Jar",
+   "Fiber Jarra"
+  ],
+  "5389": [
+   "Smoke Grenade of the Thief",
+   "Granada de Humo del Ladrón"
+  ],
+  "5399": [
+   "Royal Oppression",
+   "Opresión Real"
+  ],
+  "5406": [
+   "Last Turn",
+   "Último Turno"
+  ],
+  "5446": [
+   "Trap Dustshoot",
+   "Trampa de Tobogán"
+  ],
+  "5474": [
+   "Toon Table of Contents",
+   "Tabla de Contenidos Toon"
+  ],
+  "5530": [
+   "Reasoning",
+   "Razonamiento"
+  ],
+  "5537": [
+   "Terraforming",
+   "Terraformación"
+  ],
+  "5576": [
+   "Card of Demise",
+   "Carta de la Muerte"
+  ],
+  "5594": [
+   "Spell Canceller",
+   "Cancelador de Hechizos"
+  ],
+  "5605": [
+   "Kaiser Colosseum",
+   "Coliseo del Kaiser"
+  ],
+  "5622": [
+   "Rivalry of Warlords",
+   "Rivalidad de los Señores de la Guerra"
+  ],
+  "5657": [
+   "Magical Scientist",
+   "Científico Mágico"
+  ],
+  "5671": [
+   "Mass Driver",
+   "Conductor de Masa"
+  ],
+  "5724": [
+   "Butterfly Dagger - Elma",
+   "Daga Mariposa - Elma"
+  ],
+  "5740": [
+   "Skill Drain",
+   "Drenaje de Habilidad"
+  ],
+  "5788": [
+   "Final Countdown",
+   "Cuenta Atrás Final"
+  ],
+  "5868": [
+   "Victory Dragon",
+   "Dragón de la Victoria"
+  ],
+  "5906": [
+   "Dimension Fusion",
+   "Fusión de Dimensión"
+  ],
+  "5916": [
+   "Self-Destruct Button",
+   "Botón de Autodestrucción"
+  ],
+  "5945": [
+   "Sixth Sense",
+   "Sexto Sentido"
+  ],
+  "5980": [
+   "Monster Gate",
+   "Puerta de Monstruo"
+  ],
+  "6078": [
+   "Return from the Different Dimension",
+   "Regreso de una Dimensión Distinta"
+  ],
+  "6161": [
+   "Gold Sarcophagus",
+   "Cofre de Oro Sellado"
+  ],
+  "6444": [
+   "Magical Explosion",
+   "Explosión Mágica"
+  ],
+  "6654": [
+   "Dandylion",
+   "Diente de León"
+  ],
+  "6883": [
+   "Barrier Statue of the Torrent",
+   "Estatua-Barrera del Torrente"
+  ],
+  "6884": [
+   "Barrier Statue of the Inferno",
+   "Estatua-Barrera del Infierno"
+  ],
+  "6885": [
+   "Barrier Statue of the Stormwinds",
+   "Estatua-Barrera de los Vientos Tormentosos"
+  ],
+  "6886": [
+   "Barrier Statue of the Drought",
+   "Estatua-Barrera de la Sequía"
+  ],
+  "6901": [
+   "Instant Fusion",
+   "Fusión Instantánea"
+  ],
+  "6904": [
+   "Chain Strike",
+   "Golpe de Cadena"
+  ],
+  "7386": [
+   "Grinder Golem",
+   "Gólem Triturador"
+  ],
+  "7405": [
+   "Fossil Dyna Pachycephalo",
+   "Pachycephalosaurus Fósil"
+  ],
+  "7601": [
+   "Substitoad",
+   "Sapo Sustituto"
+  ],
+  "7652": [
+   "Summon Limit",
+   "Límite a la Invocación"
+  ],
+  "7916": [
+   "Secret Village of the Spellcasters",
+   "Pueblo Secreto de los Magos"
+  ],
+  "7934": [
+   "Gozen Match",
+   "Emparejamiento de Atributos"
+  ],
+  "7969": [
+   "Naturia Beast",
+   "Bestia Naturia"
+  ],
+  "8085": [
+   "Tempest Magician",
+   "Mago de la Tempestad"
+  ],
+  "8102": [
+   "Naturia Rosewhip",
+   "Rosalátigo Naturia"
+  ],
+  "8159": [
+   "Phoenixian Cluster Amaryllis",
+   "Racimo de Amariles del Fénix"
+  ],
+  "8197": [
+   "One for One",
+   "Uno por uno"
+  ],
+  "8283": [
+   "Archlord Kristya",
+   "Señor Supremo Kristya"
+  ],
+  "8318": [
+   "Fishborg Blaster",
+   "Pistolero Pezborg"
+  ],
+  "8334": [
+   "XX-Saber Gottoms",
+   "Sable-XX Gottoms"
+  ],
+  "8440": [
+   "Level Eater",
+   "Devorador de Niveles"
+  ],
+  "8472": [
+   "Djinn Releaser of Rituals",
+   "Genio Liberador de Rituales"
+  ],
+  "8515": [
+   "Appointer of the Red Lotus",
+   "Encargado del Loto Rojo"
+  ],
+  "8602": [
+   "Gateway of the Six",
+   "Portal de los Seis"
+  ],
+  "8732": [
+   "Trishula, Dragon of the Ice Barrier",
+   "Trishula, Dragón de la Barrera de Hielo"
+  ],
+  "8733": [
+   "The Tyrant Neptune",
+   "El Tirano Neptuno"
+  ],
+  "8809": [
+   "Ronintoadin",
+   "Sapín Ronin"
+  ],
+  "8823": [
+   "Infernity Launcher",
+   "Lanzador Inférnico"
+  ],
+  "8824": [
+   "Into the Void",
+   "Hacia el Vacío"
+  ],
+  "9153": [
+   "Vanity's Emptiness",
+   "La Futilidad de la Vanidad"
+  ],
+  "9279": [
+   "Droll & Lock Bird",
+   "El Bufón y el Pájaro del Candado"
+  ],
+  "9350": [
+   "Divine Wind of Mist Valley",
+   "Viento Divino del Valle Brumoso"
+  ],
+  "9455": [
+   "Maxx \"C\"",
+   "\"C\" Maxx"
+  ],
+  "9554": [
+   "T.G. Hyper Librarian",
+   "T.G. Híper Bibliotecario"
+  ],
+  "9742": [
+   "Wind-Up Hunter",
+   "Cazador de Cuerda"
+  ],
+  "9778": [
+   "One Day of Peace",
+   "Un Día de Paz"
+  ],
+  "9821": [
+   "Lavalval Chain",
+   "Cadena Lavalval"
+  ],
+  "9822": [
+   "Daigusto Emeral",
+   "Daigusto Emeral"
+  ],
+  "9860": [
+   "Number 16: Shock Master",
+   "Número 16: Amo del Choque"
+  ],
+  "9957": [
+   "Eclipse Wyvern",
+   "Güiverno del Eclipse"
+  ],
+  "9963": [
+   "Superdreadnought Rail Cannon Gustav Max",
+   "Supercañón de Rieles Acorazado"
+  ],
+  "10001": [
+   "Gem-Knight Master Diamond",
+   "Caballero-Gema Maestro Diamante"
+  ],
+  "10007": [
+   "Evilswarm Ouroboros",
+   "Ouroboros Horda de Maldad"
+  ],
+  "10216": [
+   "Number 40: Gimmick Puppet of Strings",
+   "Número 40: Marioneta Trucada de Hilos"
+  ],
+  "10332": [
+   "Bahamut Shark",
+   "Tiburón Bahamut"
+  ],
+  "10354": [
+   "Abyss Dweller",
+   "Morador del Abismo"
+  ],
+  "10480": [
+   "Number 42: Galaxy Tomahawk",
+   "Número 42: Tomahawk de la Galaxia"
+  ],
+  "10537": [
+   "King of the Feral Imps",
+   "Rey de los Diablillos Salvajes"
+  ],
+  "10695": [
+   "Gimmick Puppet Nightmare",
+   "Marioneta Trucada Pesadilla"
+  ],
+  "10992": [
+   "Obedience Schooled",
+   "Enseñando Obediencia"
+  ],
+  "11011": [
+   "Beelze of the Diabolic Dragons",
+   "Beelze de los Dragones Diabólicos"
+  ],
+  "11015": [
+   "Number C40: Gimmick Puppet of Dark Strings",
+   "Número C40: Marioneta Trucada de Hilos Oscuros"
+  ],
+  "11159": [
+   "Soul Charge",
+   "Carga de Alma"
+  ],
+  "11195": [
+   "Artifact Scythe",
+   "Artefacto Guadaña"
+  ],
+  "11296": [
+   "Number 86: Heroic Champion - Rhongomyniad",
+   "Número 86: Campeón Heroico - Rhongomyniad"
+  ],
+  "11384": [
+   "Herald of the Arc Light",
+   "Heraldo de la Luz del Arco"
+  ],
+  "11408": [
+   "Naturia Sacred Tree",
+   "Árbol Sagrado Naturia"
+  ],
+  "11518": [
+   "Outer Entity Azathot",
+   "Entidad Externa Azathot"
+  ],
+  "11651": [
+   "Number 95: Galaxy-Eyes Dark Matter Dragon",
+   "Número 95: Dragón de Materia Oscura de Ojos Galácticos"
+  ],
+  "11840": [
+   "Brilliant Fusion",
+   "Fusión Brillante"
+  ],
+  "11851": [
+   "Chicken Game",
+   "Juego de la Gallina"
+  ],
+  "11932": [
+   "Number S0: Utopic ZEXAL",
+   "Número S0: ZEXAL Utópico"
+  ],
+  "12070": [
+   "PSY-Framegear Gamma",
+   "Mecanismo Armazón-PSÍ Gamma"
+  ],
+  "12074": [
+   "PSY-Framelord Omega",
+   "Señor Armazón-PSÍ Omega"
+  ],
+  "12080": [
+   "Hot Red Dragon Archfiend King Calamity",
+   "Ardiente Dragón Rojo Archidemonio Rey Calamidad"
+  ],
+  "12108": [
+   "Beatrice, Lady of the Eternal",
+   "Beatriz, la Dama Eterna"
+  ],
+  "12258": [
+   "Phantasmal Lord Ultimitl Bishbaalkin",
+   "Señor Fantasmal Ultimitl Bishbaalkin"
+  ],
+  "12302": [
+   "Amorphage Sloth",
+   "Amórfago Pereza"
+  ],
+  "12303": [
+   "Amorphage Goliath",
+   "Amórfago Goliat"
+  ],
+  "12321": [
+   "Crystal Wing Synchro Dragon",
+   "Dragón Sincro Ala Cristalina"
+  ],
+  "12412": [
+   "Blackwing - Gofu the Vague Shadow",
+   "Alanegra - Gofu la Sombra Sutil"
+  ],
+  "12433": [
+   "Block Dragon",
+   "Dragón de Bloques"
+  ],
+  "12441": [
+   "Fairy Tail - Snow",
+   "Colacuento - Nieves"
+  ],
+  "12466": [
+   "Magical Mid-Breaker Field",
+   "Campo Mágico a la Mitad"
+  ],
+  "12668": [
+   "Dimensional Barrier",
+   "Barrera Dimensional"
+  ],
+  "12749": [
+   "Zoodiac Ratpier",
+   "Ratapier del Zoodíaco"
+  ],
+  "12763": [
+   "Miscellaneousaurus",
+   "Misceláneousaurio"
+  ],
+  "12786": [
+   "Zoodiac Broadbull",
+   "Anchotoro del Zoodíaco"
+  ],
+  "12801": [
+   "That Grass Looks Greener",
+   "El Césped es Más Verde"
+  ],
+  "12825": [
+   "SPYRAL Master Plan",
+   "Plan Maestro E.S.P.I.R.A.L."
+  ],
+  "12900": [
+   "Harpie's Feather Storm",
+   "Tormenta de Pluma de Arpía"
+  ],
+  "12906": [
+   "Astrograph Sorcerer",
+   "Hechicero del Astrógrafo"
+  ],
+  "12960": [
+   "True King of All Calamities",
+   "Rey Verdadero de Todas las Calamidades"
+  ],
+  "12978": [
+   "Set Rotation",
+   "Rotación del Equipo"
+  ],
+  "13077": [
+   "Supreme King Dragon Starving Venom",
+   "Rey Supremo Dragón Hambriento Venenoso"
+  ],
+  "13081": [
+   "D/D/D Wave High King Caesar",
+   "D/D/D César, Alto Rey de las Olas"
+  ],
+  "13163": [
+   "Number 41: Bagooska the Terribly Tired Tapir",
+   "Número 41: Bagooska el Tapir Terriblemente Cansado"
+  ],
+  "13166": [
+   "Number 89: Diablosis the Mind Hacker",
+   "Número 89: Diablosis el Hacker de la Mente"
+  ],
+  "13346": [
+   "Linkuriboh",
+   "Enlacekuriboh"
+  ],
+  "13398": [
+   "Artifact Mjollnir",
+   "Artefacto Mjolnir"
+  ],
+  "13419": [
+   "Saryuja Skull Dread",
+   "Calaveramiedo Saryuja"
+  ],
+  "13447": [
+   "There Can Be Only One",
+   "Sólo Puede Haber Uno"
+  ],
+  "13492": [
+   "Curious, the Lightsworn Dominion",
+   "Curious, el Señorío Luminoso"
+  ],
+  "13500": [
+   "Isolde, Two Tales of the Noble Knights",
+   "Isolda, Dos Historias del Noble Caballero"
+  ],
+  "13507": [
+   "Heavymetalfoes Electrumite",
+   "Electromita Pesadometalmórfico"
+  ],
+  "13508": [
+   "Crystron Halqifibrax",
+   "Cristron Halqifibrax"
+  ],
+  "13554": [
+   "Summon Sorceress",
+   "Hechicera de Invocación"
+  ],
+  "13597": [
+   "Knightmare Mermaid",
+   "Caballero de Pesadilla Sirena"
+  ],
+  "13598": [
+   "Knightmare Goblin",
+   "Caballero de Pesadilla Goblin"
+  ],
+  "13602": [
+   "Knightmare Gryphon",
+   "Caballero de Pesadilla Grifo"
+  ],
+  "13616": [
+   "Sekka's Light",
+   "La Luz de Sekka"
+  ],
+  "13619": [
+   "Called by the Grave",
+   "Llamado por la Tumba"
+  ],
+  "13622": [
+   "Red Reboot",
+   "Reinicio Rojo"
+  ],
+  "13671": [
+   "Sky Striker Mobilize - Engage!",
+   "Caza del Cielo Movilizar - ¡Atacar!"
+  ],
+  "13674": [
+   "Sky Striker Mecha - Hornet Drones",
+   "Caza del Cielo Mecha - Drones Avispón"
+  ],
+  "13710": [
+   "F.A. Dawn Dragster",
+   "F.A. Coche Trucado del Amanecer"
+  ],
+  "13764": [
+   "Reprodocus",
+   "Reprodocus"
+  ],
+  "13814": [
+   "Slash Draw",
+   "Desenvainar Espada"
+  ],
+  "13824": [
+   "Number 67: Pair-a-Dice Smasher",
+   "Número 67: Aplastador Par-de-Dados"
+  ],
+  "13836": [
+   "Topologic Gumblar Dragon",
+   "Dragón Gumblar Topológico"
+  ],
+  "14114": [
+   "Borreload Savage Dragon",
+   "Dragón Salvaje Borrecarga"
+  ],
+  "14128": [
+   "Guardragon Elpy",
+   "Guardragón Elpy"
+  ],
+  "14130": [
+   "Guardragon Agarpain",
+   "Guardragón Agarpain"
+  ],
+  "14314": [
+   "Mystic Mine",
+   "Mina Mística"
+  ],
+  "14337": [
+   "Superheavy Samurai Scarecrow",
+   "Samurai Superpesado Espantapájaros"
+  ],
+  "14496": [
+   "Apollousa, Bow of the Goddess",
+   "Apollousa, Arco de la Diosa"
+  ],
+  "14564": [
+   "Number 60: Dugares the Timeless",
+   "Número 60: Dugares el Eterno"
+  ],
+  "14627": [
+   "Crossout Designator",
+   "Designador de Crossout"
+  ],
+  "14721": [
+   "Striker Dragon",
+   "Dragón Golpeador"
+  ],
+  "14740": [
+   "Dimension Shifter",
+   "Variador Dimensional"
+  ],
+  "14856": [
+   "Cross-Sheep",
+   "Punto de Oveja"
+  ],
+  "14906": [
+   "Magicians' Souls",
+   "Almas de Magos"
+  ],
+  "14932": [
+   "Union Carrier",
+   "Transporte de la Unión"
+  ],
+  "14935": [
+   "Simorgh, Bird of Sovereignty",
+   "Simorgh, Ave de la Soberanía"
+  ],
+  "14940": [
+   "Mecha Phantom Beast Auroradon",
+   "Mecha Bestia Fantasma Auroradon"
+  ],
+  "14944": [
+   "Predaplant Verte Anaconda",
+   "Predaplanta Anaconda Verte"
+  ],
+  "14952": [
+   "Red-Eyes Dark Dragoon",
+   "Dragoon Oscuro de Ojos Rojos"
+  ],
+  "14994": [
+   "Archnemeses Protos",
+   "Archinémeses Protos"
+  ],
+  "15034": [
+   "Splash Mage",
+   "Mago Salpicadura"
+  ],
+  "15035": [
+   "Linkross",
+   "Crucenlace"
+  ],
+  "15277": [
+   "Chaos Ruler, the Chaotic Magical Dragon",
+   "Soberano del Caos, el Dragón Mágico Caótico"
+  ],
+  "15296": [
+   "Triple Tactics Talent",
+   "Talento de Tácticas Triples"
+  ],
+  "15472": [
+   "Toon Bookmark",
+   "Marcalibros Toon"
+  ],
+  "15478": [
+   "Chaos Space",
+   "Espacio del Caos"
+  ],
+  "15528": [
+   "Prank-Kids Meow-Meow-Mu",
+   "Brominiños Miau-Miau-Mu"
+  ],
+  "15756": [
+   "Pot of Prosperity",
+   "Olla de la Prosperidad"
+  ],
+  "15861": [
+   "Sunavalon Dryas",
+   "Solaravalon Dríada"
+  ],
+  "15866": [
+   "Sunvine Healer",
+   "Solarvid Sanadora"
+  ],
+  "15994": [
+   "Albion the Branded Dragon",
+   "Albion el Dragón Señalado"
+  ],
+  "16243": [
+   "Branded Opening",
+   "Apertura Señalada"
+  ],
+  "16256": [
+   "Synchro Overtake",
+   "Adelantamiento de Sincronía"
+  ],
+  "16386": [
+   "Baronne de Fleur",
+   "Baronesa de la Flor"
+  ],
+  "16541": [
+   "Branded in High Spirits",
+   "Señalada Exultante"
+  ],
+  "17066": [
+   "Branded Fusion",
+   "Fusión Señalada"
+  ],
+  "17414": [
+   "Tearlaments Merrli",
+   "Tiagrimentos Merrli"
+  ],
+  "17415": [
+   "Tearlaments Scheiren",
+   "Tiagrimentos Scheiren"
+  ],
+  "17416": [
+   "Tearlaments Havnis",
+   "Tiagrimentos Havnis"
+  ],
+  "17430": [
+   "Mathmech Circular",
+   "Matemecha Circular"
+  ],
+  "17444": [
+   "Tearlaments Kitkallos",
+   "Tiagrimentos Kitkallos"
+  ],
+  "17451": [
+   "Spright Elf",
+   "Elfa Spright"
+  ],
+  "17472": [
+   "Branded Expulsion",
+   "Expulsión Señalada"
+  ],
+  "17603": [
+   "Keldo the Sacred Protector",
+   "Keldo la Protectora Sagrada"
+  ],
+  "17604": [
+   "Mudora the Sword Oracle",
+   "Mudora el Oráculo de la Espada"
+  ],
+  "17605": [
+   "Kelbek the Ancient Vanguard",
+   "Kelbek la Vanguardia Antigua"
+  ],
+  "17606": [
+   "Agido the Ancient Sentinel",
+   "Agido el Centinela Antiguo"
+  ],
+  "17726": [
+   "Pharaonic Advent",
+   "Adviento Faraónico"
+  ],
+  "17762": [
+   "Bystial Magnamhut",
+   "Magnamhut Abystial"
+  ],
+  "17764": [
+   "Bystial Druiswurm",
+   "Druiswurm Abystial"
+  ],
+  "18191": [
+   "Kashtira Arise-Heart",
+   "Kashtira Arise-Heart"
+  ],
+  "18511": [
+   "Protectcode Talker",
+   "Proteccodificador Hablador"
+  ],
+  "18524": [
+   "Purrely Sleepy Memory",
+   "Sueño Recuerdo Purrely"
+  ],
+  "18664": [
+   "Link Decoder",
+   "Decodificador de Enlace"
+  ],
+  "19027": [
+   "Bonfire",
+   "Fogata"
+  ],
+  "19199": [
+   "Original Sinful Spoils - Snake-Eye",
+   "Botín del Pecado Original - Ojo de Serpiente"
+  ],
+  "19859": [
+   "Tenpai Dragon Chundra",
+   "Dragón Tenpai Chundra"
+  ],
+  "19886": [
+   "Varudras, the Final Bringer of the End Times",
+   "Varudras, el Último Portador del Fin de los Tiempos"
+  ],
+  "19900": [
+   "Sangen Summoning",
+   "Invocación Sangen"
+  ],
+  "19901": [
+   "Sangen Kaimen",
+   "Kaimen Sangen"
+  ],
+  "19932": [
+   "Moon of the Closed Heaven",
+   "Luna del Cielo Cerrado"
+  ],
+  "20037": [
+   "Phantom of Yubel",
+   "Aparición de Yubel"
+  ],
+  "20214": [
+   "Fiendsmith's Lacrima",
+   "Lácrima del Demoniherrero"
+  ],
+  "20222": [
+   "CXyz Gimmick Puppet Fanatix Machinix",
+   "CXyz Marioneta Trucada Fanatix Machinix"
+  ],
+  "20427": [
+   "Aerial Eater",
+   "Comilón Aéreo"
+  ],
+  "20506": [
+   "Azamina Ilia Silvia",
+   "Azamina Ilia Silvia"
+  ],
+  "20572": [
+   "Sword Ryzeal",
+   "Espada Ryzeal"
+  ],
+  "20574": [
+   "Ice Ryzeal",
+   "Combustión Interna Ryzeal"
+  ],
+  "20575": [
+   "Ext Ryzeal",
+   "Combustión Externa Ryzeal"
+  ],
+  "20578": [
+   "Ryzeal Detonator",
+   "Detonador Ryzeal"
+  ],
+  "20582": [
+   "Maliss <P> White Rabbit",
+   "Maliss <P> Conejo Blanco"
+  ],
+  "20584": [
+   "Maliss <P> Dormouse",
+   "Maliss <P> Lirón"
+  ],
+  "20586": [
+   "Maliss <Q> White Binder",
+   "Maliss <Q> Binder Blanco"
+  ],
+  "20588": [
+   "Maliss in Underground",
+   "Maliss Subterránea"
+  ],
+  "21349": [
+   "Ame no Habakiri no Mitsurugi",
+   "Ame no Habakiri no Mitsurugi"
+  ],
+  "21354": [
+   "Dracotail Lukias",
+   "Dracocola Lukias"
+  ],
+  "21358": [
+   "Dracotail Mululu",
+   "Dracocola Mululu"
+  ],
+  "21359": [
+   "Dracotail Arthalion",
+   "Dracocola Arthalion"
+  ],
+  "21361": [
+   "Ketu Dracotail",
+   "Ketu Dracocola"
+  ],
+  "21362": [
+   "Rahu Dracotail",
+   "Rahu Dracocola"
+  ],
+  "21365": [
+   "Cupsy☆Yummy",
+   "Cupsy☆Yummy"
+  ],
+  "21368": [
+   "Cupsy★Yummy Way",
+   "Cupsy★Vía Yummy"
+  ],
+  "21371": [
+   "Yummy★Snatchy",
+   "Yummy★Snatchy"
+  ],
+  "21377": [
+   "K9-66a Jokul",
+   "K9-66a Jokul"
+  ],
+  "21385": [
+   "\"A Case for K9\"",
+   "\"Un Caso para K9\""
+  ],
+  "21433": [
+   "Vanquish Soul Hollie Sue",
+   "Derrota Almas Hollie Sue"
+  ],
+  "21791": [
+   "K9-04 Noroi",
+   "K9-04 Noroi"
+  ],
+  "21827": [
+   "Radiant Typhoon Chant",
+   "Canto Tifón Radiante"
+  ],
+  "22117": [
+   "Elfnote Tinia",
+   "Elfnota Tinia"
+  ],
+  "22531": [
+   "Kewl Tune Rotary",
+   "Canción Kewl Rotary"
+  ],
+  "22559": [
+   "Charmer Quartet in Bloom",
+   "Cuarteto de la Encantadora en Flor"
+  ],
+  "22565": [
+   "Prohibited Power Patron Portal - Terminus",
+   "Portal de Modelo de Poder Vetado - Término"
+  ],
+  "22743": [
+   "Perfectron Hydradrive Dragon",
+   "Dragón Hidralector Perfectrón"
+  ],
+  "22953": [
+   "Griffoh",
+   "Griffoh"
+  ],
+  "22992": [
+   "Zenna's Deceiving Doll Maidens",
+   "Embaucadoras Doncellas Marioneta de Zenna"
+  ]
+ },
+ "sizes": [
+  156,
+  93,
+  7
+ ]
+}
