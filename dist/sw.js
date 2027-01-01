@@ -1,5 +1,5 @@
-// v6 acceso con usuario anterior
-const CACHE = 'duel-1798810266128';
+// v7 saludo personalizable
+const CACHE = 'duel-1798810631370';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

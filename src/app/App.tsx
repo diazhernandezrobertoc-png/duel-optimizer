@@ -167,7 +167,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {msg && <button className="notice" onClick={() => setMsg('')}>{msg} ✕</button>}
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
-      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} />}
+      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} reload={reload} openDeck={(id) => { setCur(id); setTab('deck'); }} />}
       {tab === 'community' && <Social byId={byId} decks={decks} exit={() => setTab('home')} openShared={(s) => {
         const known = (ids: number[]) => ids.filter((id) => byId.has(id));
         const d = { ...D.emptyDeck(), name: s.name || 'Mazo compartido', main: known(s.main), extra: known(s.extra), side: known(s.side), updated: Date.now() };

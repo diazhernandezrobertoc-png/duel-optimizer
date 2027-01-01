@@ -194,6 +194,7 @@ async function api(request, env, path) {
   if (path === '/api/me' && method === 'GET') {
     return json({
       user: pub(me), contact: await setting(env, 'contacto', ''),
+      greeting: JSON.parse(await setting(env, 'saludo:' + me.id, '{}')),
       notifications: await many(env, 'select id, ts, text, seen from notifications where user_id = ? order by id desc limit 20', me.id),
       news: stateOf(me) === 'active' ? await many(env, 'select id, ts, title, body from news order by id desc limit 10') : [],
       pending: staff ? (await one(env, "select count(*) as n from users where status = 'pending' and role = 'user'")).n : 0,
@@ -211,6 +212,12 @@ async function api(request, env, path) {
 
   // A partir de aquí hace falta acceso en vigor.
   if (stateOf(me) !== 'active') return fail(403, 'Tu acceso no está activo.');
+  if (path === '/api/greeting' && method === 'POST') {
+    // Saludo de la página de inicio, propio de cada cuenta. Vacío significa el texto por defecto.
+    const b = await body(), cut = (v, n) => String(v ?? '').trim().slice(0, n);
+    await run(env, 'insert into settings(k, v) values(?,?) on conflict(k) do update set v = excluded.v', 'saludo:' + me.id, JSON.stringify({ top: cut(b.top, 30), name: cut(b.name, 30), text: cut(b.text, 140) }));
+    return json({ ok: true });
+  }
   if (path === '/api/sync' && method === 'GET') {
     const row = await one(env, 'select version, data from saves where user_id = ?', me.id);
     return json(row ? { version: row.version, data: JSON.parse(row.data) } : { version: 0, data: null });

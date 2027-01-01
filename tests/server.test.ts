@@ -108,3 +108,11 @@ test('registro cerrado, cierre de sesión, imágenes y rutas', async () => {
   assert.equal((await call('/')).r.headers.get('content-type'), 'text/html; charset=utf-8');
   await call('/api/logout', 'POST', {}, dueno); assert.equal((await call('/api/me', 'GET', undefined, dueno)).status, 401);
 });
+
+test('saludo personalizable: propio de cada cuenta y con límite de longitud', async () => {
+  const o = (await login('dueno@a.com')).cookie!;
+  assert.equal((await call('/api/greeting', 'POST', { name: 'Fuera' })).status, 401);
+  assert.equal((await call('/api/greeting', 'POST', { top: 'Hola', name: 'x'.repeat(99), text: '' }, o)).status, 200);
+  const g = (await (await call('/api/me', 'GET', undefined, o)).json()).greeting;
+  assert.equal(g.top, 'Hola'); assert.equal(g.name.length, 30); assert.equal(g.text, '');
+});
