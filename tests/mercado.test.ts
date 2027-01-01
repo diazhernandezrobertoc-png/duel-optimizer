@@ -129,9 +129,9 @@ test('borrar la cuenta libera reservas y no deja datos en el Mercado', async () 
   assert.equal((await call('/api/account/delete', carla.c, { password: sha('carla') })).s, 200); assert.deepEqual(stock(ad), { qty: 1, held: 0, status: 'active' });
   for (const [t, c] of [['m_collection', 'user_id'], ['m_listings', 'user_id'], ['m_orders', 'buyer'], ['m_orders', 'seller'], ['m_steps', 'actor']]) assert.equal(val(`select count(*) from ${t} where ${c} = ?`, carla.id), 0, t); assert.equal(val("select count(*) from m_steps where text = 'texto privado'"), 0);
 });
-test('existencias: nunca negativas ni por encima de lo que se tiene, con cientos de acciones al azar', async () => {
+test('existencias: nunca negativas ni por encima de lo que se tiene, con miles de acciones al azar', async () => {
   let seed = 11; const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n; db.exec('delete from limits');
-  for (let i = 0; i < 400; i++) { db.exec('delete from limits; update c_messages set ts = 0'); const u = [beto, juez, tienda][rnd(3)], o = db.prepare("select * from m_orders where listing_id = ? and status in ('pending','agreed') order by random() limit 1").get(ad) as any;
+  for (let i = 0; i < 2000; i++) { db.exec('delete from limits; update c_messages set ts = 0'); const u = [beto, juez, tienda][rnd(3)], o = db.prepare("select * from m_orders where listing_id = ? and status in ('pending','agreed') order by random() limit 1").get(ad) as any;
     if (!o || rnd(4) === 0) await buy(u, ad, 1 + rnd(3), rnd(2) ? { offer: 100 + rnd(500) } : {}); else { const pid = [o.buyer, o.seller][rnd(2)], who = [ana, beto, juez, tienda].find((x) => x.id === pid)!; await op(who, o.id, { action: ['accept', 'reject', 'counter', 'cancel', 'done', 'done'][rnd(6)], rev: o.rev, price: 200, qty: 1 + rnd(2), text: 'motivo' }); }
     if (rnd(5) === 0) await call('/api/m/listings/' + ad, ana.c, { price: 300, qty: 1 + rnd(4), condition: 3 }); if (rnd(9) === 0) await call('/api/m/collection', ana.c, { add: [{ print: prints[0].id, edition: 'first', condition: 4, qty: 2 }] });
     const l = stock(ad), have = val('select qty from m_collection where id = ?', item) as number, agreed = val("select coalesce(sum(qty), 0) from m_orders where listing_id = ? and status = 'agreed'", ad);
