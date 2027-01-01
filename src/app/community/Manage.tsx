@@ -154,7 +154,7 @@ export function ServerMenu({ server, muted, reload, close, left, editChannel, se
   </Modal>;
 }
 
-export function MemberCard({ member, server, me, blocked, reload, close, dm }: { member: Member; server?: Server; me: string; blocked: boolean; reload: () => void; close: () => void; dm: () => void }) {
+export function MemberCard({ member, server, me, blocked, reload, close, dm, sales }: { member: Member; server?: Server; me: string; blocked: boolean; reload: () => void; close: () => void; dm: () => void; sales: () => void }) {
   const [roles, setRoles] = useState(member.roles);
   const act = async (body: any) => { if (server && await call(`servers/${server.id}/members`, { user: member.id, ...body })) { reload(); close(); } };
   const over = server && member.id !== me && !member.owner && (server.owner || member.rank < server.rank);
@@ -163,6 +163,7 @@ export function MemberCard({ member, server, me, blocked, reload, close, dm }: {
       {member.owner && <span className="tag">Propietario</span>}{member.marks?.map((k) => <span className="tag verified" key={k}>✓ {KINDS[k as Kind]}</span>)}
       <div>{server?.roles.filter((r) => member.roles.includes(r.id)).map((r) => <span className="tag" key={r.id} style={{ color: r.color, borderColor: r.color }}>{r.name}</span>)}</div>
       <p>{member.bio || <span className="mute">Sin descripción.</span>}</p></div>
+    <button className="wide" onClick={sales}>Cartas en venta</button>
     {member.id !== me && <><button className="gold wide" onClick={dm}>Enviar mensaje privado</button>
       <button className="wide" onClick={async () => { await call('block', { user: member.id, on: !blocked }); reload(); close(); }}>{blocked ? 'Desbloquear' : 'Bloquear'}</button></>}
     {over && server.perms & P.ROLES ? <><h4>Roles</h4>{server.roles.filter((r) => server.owner || r.pos < server.rank).map((r) => <label className="check" key={r.id}><input type="checkbox" checked={roles.includes(r.id)} onChange={() => setRoles(roles.includes(r.id) ? roles.filter((x) => x !== r.id) : [...roles, r.id])} /> <span style={{ color: r.color }}>{r.name}</span></label>)}

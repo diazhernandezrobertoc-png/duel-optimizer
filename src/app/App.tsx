@@ -11,9 +11,11 @@ import { Community } from './community/Community';
 import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
 import { Arena } from './Arena';
+import { Market, useTrader, type View as MarketView } from './market/Market';
+import { Mine } from './market/Mine';
 import { Footer } from './Pages';
 import { req, type Me } from './session';
-import { useStored, Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
+import { useStored, Tabs, Analyzer, Combos, Optimizer, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
 interface Catalog { manifest: Manifest; cards: Card[]; history: { date: string; name: string; from: string; to: string }[]; banlist: { date: string; source: string; mismatches: string[] } }
@@ -42,7 +44,7 @@ function Art({ c }: { c: Card }) {
     : <div className={`art ph ${c.frame.split('_')[0]}`}><span>{displayName(c)}</span></div>;
 }
 
-type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena';
+type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena' | 'market';
 const ICONS: Record<string, string> = { back: 'M15 5l-7 7 7 7', home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
 const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
 
@@ -66,16 +68,20 @@ function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck
 /** Un enlace de invitación se recuerda hasta que la cuenta pueda entrar. */
 const invited = () => { try { return !!localStorage.getItem('duel-invite'); } catch { return false; } };
 try { const code = new URLSearchParams(location.search).get('invite'); if (code) { localStorage.setItem('duel-invite', code); history.replaceState(null, '', location.pathname); } } catch { /* sin almacenamiento */ }
+const toMarket = /^#\/(mercado|market)$/.test(location.hash);
 function Social(props: Omit<React.ComponentProps<typeof Community>, 'combos'>) {
   const [combos] = useStored<Combo[]>('combos', []);
   return <Community {...props} combos={combos} />;
 }
 
+/** La misma colección que usa el Mercado. */
+function MyCards({ open, ...p }: { open: () => void } & Omit<React.ComponentProps<typeof Mine>, 'trader' | 'reloadTrader'>) { const [trader, reload] = useTrader(); return <><button className="wide" onClick={open}>Abrir el Mercado</button><Mine {...p} trader={trader} reloadTrader={reload} /></>; }
 function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTabNow] = useState<Tab>(invited() ? 'community' : 'home');
+  const [tab, setTabNow] = useState<Tab>(toMarket ? 'market' : invited() ? 'community' : 'home');
+  const [shop, setShop] = useState<MarketView>(), [room, setRoom] = useState(''), inner = useRef<() => boolean>(undefined);
   const trail = useRef<{ tab: Tab; src?: Card; y: number }[]>([]);
   const [social, setSocial] = useState(0);
   useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
@@ -88,11 +94,13 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [msg, setMsg] = useState('');
   const [info, setInfo] = useState<Card>();
   const [src, setSrc] = useState<Card>();
+  useEffect(() => { if (/^#\/(mercado|market)$/.test(location.hash)) history.replaceState(null, '', location.pathname); }, []);
   const ready = useRef(false);
   // Recuerda por dónde se ha pasado para que la flecha de arriba vuelva justo ahí.
   const remember = () => { trail.current = [...trail.current, { tab, src, y: window.scrollY }].slice(-30); };
-  const setTab = (t: Tab) => { if (t === tab) return; if (t === 'home') trail.current = []; else remember(); setTabNow(t); window.scrollTo(0, 0); };
-  const back = () => { const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
+  const setTab = (t: Tab) => { if (t === tab) return; if (t === 'home') trail.current = []; else remember(); if (t !== 'community') setRoom(''); setTabNow(t); window.scrollTo(0, 0); };
+  const openMarket = (v?: MarketView) => { setShop(v); setTab('market'); };
+  const back = () => { if (tab === 'market' && inner.current?.()) return; const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
 
   const byId = useMemo(() => new Map((cat?.cards ?? []).map((c) => [c.id, c])), [cat]);
   const deck = decks.find((d) => d.id === cur) ?? decks[0];
@@ -157,7 +165,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   if (!deck) return <p className="center">{status}</p>;
   const update = (d: Deck) => setDecks((all) => all.map((x) => (x.id === d.id ? { ...d, updated: Date.now() } : x)));
   const go = (d: Dest) => {
-    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin' || d === 'arena') setTab(d);
+    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin' || d === 'arena') setTab(d); else if (d === 'market') openMarket();
     else if (d === 'meta' || d === 'account') { setTab('more'); setMore(d); }
     else { setTab('ana'); setAna(d); }
     window.scrollTo(0, 0);
@@ -176,7 +184,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
-      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
+      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && tab !== 'market' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
       <div className="counts">{(['main', 'extra', 'side'] as Zone[]).map((z) => <span key={z}>{z.toUpperCase()} <b>{deck[z].length}</b>/{D.MAX[z]}</span>)}</div></>}
     </header>
@@ -187,7 +195,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
       {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
       {tab === 'home' && <Footer />}
-      {tab === 'community' && <Social byId={byId} decks={decks} exit={back} openShared={(s) => {
+      {tab === 'community' && <Social byId={byId} decks={decks} exit={back} room={room} market={(name) => openMarket(name ? { v: 'seller', name } : undefined)} openShared={(s) => {
         const known = (ids: number[]) => ids.filter((id) => byId.has(id));
         const d = { ...D.emptyDeck(), name: s.name || 'Mazo compartido', main: known(s.main), extra: known(s.extra), side: known(s.side), updated: Date.now() };
         setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`);
@@ -198,6 +206,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
+      {tab === 'market' && cat && <Market key={JSON.stringify(shop)} start={shop} back={inner} cards={cat.cards} byId={byId} deck={deck} onBuy={buy} explore={explore} chat={(id) => { setRoom(id); setTab('community'); }} />}
       {tab === 'arena' && <Arena exit={back} />}
       {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
         {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} onInfo={setInfo} />}
@@ -206,7 +215,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         {ana === 'combo' && <Combos deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}
         {ana === 'opt' && <Optimizer deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}</>}
       {tab === 'col' && <><Tabs items={[['mine', 'Mi colección'], ['buy', 'Lista de compra']]} value={col} onChange={setCol} />
-        {col === 'mine' && <Collection deck={deck} byId={byId} cards={cat?.cards ?? []} onBuy={buy} />}
+        {col === 'mine' && cat && <MyCards deck={deck} byId={byId} cards={cat.cards} onBuy={buy} open={() => openMarket()} />}
         {col === 'buy' && <Shopping items={items} setItems={setItems} byId={byId} deck={deck} buy={buy} />}</>}
       {tab === 'more' && <><Tabs items={[['account', 'Cuenta'], ['meta', 'Meta'], ['set', 'Ajustes']]} value={more} onChange={setMore} />
         {more === 'account' && <Account me={me} reload={reload} />}

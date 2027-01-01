@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import type { Card, Deck, Owned, Combo, Step, Result, Role } from '../core/types';
+import type { Card, Deck, Combo, Step, Result, Role } from '../core/types';
 import { displayName, search } from '../core/cards';
 import * as D from '../core/deck';
 import { analyze, searchLinks, suggestRoles, ROLES } from '../core/analyze';
@@ -140,43 +140,6 @@ export function AutoDeck({ cards, byId, onCreate }: { cards: Card[]; byId: Map<n
       {out.picks.map((p) => <div className="advice" key={p.zone + p.id}><Img id={p.id} name={nameOf(byId, p.id)} /><div><b>{p.qty}× {nameOf(byId, p.id)}</b> <span className="tag">{p.zone.toUpperCase()}</span><small>{p.reason}</small></div></div>)}</>}
     <p><small>Si tus cartas están en una lista real del meta, se copia esa lista; si no, es un borrador basado en las interacciones. Después puedes revisar consejos en «Analizar → Consejos».</small></p>
   </details>;
-}
-
-export function Collection({ deck, byId, cards, onBuy }: { deck: Deck; byId: Map<number, Card>; cards: Card[]; onBuy: (l: Omit<Item, 'key' | 'done'>[]) => void }) {
-  const [owned, setOwned] = useStored<Owned[]>('coleccion', []);
-  const add = (c: Card) => { const s = c.sets.find((x) => x.lang === 'es') ?? c.sets[0]; push({ id: c.id, code: s?.code ?? '', rarity: s?.rarity ?? '', lang: s?.lang ?? 'es', condition: 'NM', qty: 1, wanted: 0 }); };
-  const push = (o: Omit<Owned, 'key'>) => { const key = [o.id, o.code, o.rarity, o.lang, o.condition].join('|'), i = owned.findIndex((x) => x.key === key);
-    setOwned(i < 0 ? [{ ...o, key }, ...owned] : owned.map((x, j) => (j === i ? { ...x, qty: x.qty + o.qty } : x))); };
-  const patch = (key: string, p: Partial<Owned>) => setOwned(owned.map((x) => (x.key === key ? { ...x, ...p } : x)));
-  const need = new Map<number, number>(); for (const id of [...deck.main, ...deck.extra, ...deck.side]) need.set(id, (need.get(id) ?? 0) + 1);
-  const missing = [...need].map(([id, n]) => ({ id, qty: n - owned.filter((o) => o.id === id).reduce((s, o) => s + o.qty, 0) })).filter((x) => x.qty > 0);
-  const csv = () => ['id;codigo;rareza;idioma;estado;cantidad;deseadas;nombre', ...owned.map((o) => [o.id, o.code, o.rarity, o.lang, o.condition, o.qty, o.wanted, nameOf(byId, o.id)].join(';'))].join('\n');
-  async function load(f: File) {
-    const next = new Map(owned.map((o) => [o.key, o])); let bad = 0;
-    for (const l of (await f.text()).split(/\r?\n/).slice(1).filter(Boolean)) {
-      const [id, code, rarity, lang, condition, qty, wanted] = l.split(';');
-      if (!byId.has(+id) || !(+qty >= 0)) { bad++; continue; }
-      const key = [+id, code, rarity, lang, condition].join('|');
-      next.set(key, { key, id: +id, code, rarity, lang, condition, qty: Math.trunc(+qty), wanted: Math.trunc(+wanted) || 0 });
-    }
-    setOwned([...next.values()]); if (bad) alert(`${bad} líneas omitidas.`);
-  }
-  return <>
-    <Picker cards={cards} label="Añadir carta a mi colección…" onPick={add} />
-    <div className="row wrap"><button disabled={!owned.length} onClick={() => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + csv()])); a.download = 'coleccion.csv'; a.click(); }}>Exportar</button>
-      <label className="btn">Importar<input type="file" hidden accept=".csv" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); e.target.value = ''; }} /></label></div>
-    <div className="panel"><h3>Faltan para «{deck.name}»: {missing.reduce((s, x) => s + x.qty, 0)}</h3>
-      {missing.map((m) => <p key={m.id}>{m.qty}× {nameOf(byId, m.id)}</p>)}
-      {!!missing.length && <button className="gold" onClick={() => onBuy(missing.map((m) => ({ ...m, lang: 'es', edition: 'Cualquier edición' })))}>Pasar a la lista de compra</button>}</div>
-    {!owned.length && <p>Tu colección está vacía.</p>}
-    {owned.map((o) => { const c = byId.get(o.id); return <div className="panel" key={o.key}><b>{o.qty}× {nameOf(byId, o.id)}</b>
-      <select aria-label="Impresión" value={[o.code, o.rarity, o.lang].join('~')} onChange={(e) => { const [code, rarity, lang] = e.target.value.split('~'); patch(o.key, { code, rarity, lang }); }}>
-        {c?.sets.map((s, i) => <option key={i} value={[s.code, s.rarity, s.lang].join('~')}>{s.lang.toUpperCase()} · {s.code} · {s.rarity}</option>)}</select>
-      <select aria-label="Conservación" value={o.condition} onChange={(e) => patch(o.key, { condition: e.target.value })}>{['MT', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'].map((x) => <option key={x}>{x}</option>)}</select>
-      <div className="row"><button onClick={() => patch(o.key, { qty: Math.max(0, o.qty - 1) })}>−</button><button onClick={() => patch(o.key, { qty: o.qty + 1 })}>+</button>
-        <button className={o.wanted ? 'on' : ''} onClick={() => patch(o.key, { wanted: o.wanted ? 0 : 1 })}>La quiero comprar</button>
-        <button className="warn" onClick={() => setOwned(owned.filter((x) => x.key !== o.key))}>Quitar</button></div></div>; })}
-  </>;
 }
 
 export function Meta({ byId }: { byId: Map<number, Card> }) {

@@ -4,7 +4,7 @@ import { day, left, type Me } from './session';
 import { SECTIONS, Scene, type SectionId } from './sections';
 import { NewsCard } from './News';
 
-export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account';
+export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market';
 const MORE: [Dest, string, string, string][] = [
   ['play', 'Duelo de práctica', 'Practica tu apertura paso a paso.', 'M7 5l12 7-12 7z'],
   ['score', 'Analizador de mazos', 'Consistencia y puntos débiles.', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],

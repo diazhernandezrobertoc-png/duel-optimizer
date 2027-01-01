@@ -66,7 +66,7 @@ export function Chat({ room, server, members, me, tick, typing, pref, focus, byI
   const staff = !!server && !!(perms & P.MESSAGES), canSend = !!(perms & P.SEND), canAttach = !!(perms & P.ATTACH) && (!server || server.uploads);
 
   return <section className="chat">
-    <header><button className="icon only-m" aria-label="Canales" onClick={toNav}><Icon n="menu" /></button>
+    <header><button className="icon only-m" aria-label="Canales" onClick={toNav}><span className="chev">‹</span></button>
       <div className="ctitle"><b>{server ? '#' : '@'}{room.title}</b>{room.topic && <small>{room.topic}</small>}</div>
       <button className="icon" aria-label="Buscar" onClick={() => setPanel('search')}><Icon n="search" /></button>
       <button className="icon" aria-label="Fijados" onClick={() => setPanel('pins')}><Icon n="pin" /></button>

@@ -2,7 +2,7 @@ import React from 'react';
 
 /* Las áreas de la plataforma, compartidas por la portada y el panel de inicio.
    `ready: false` = todavía no existe: se presenta como "En preparación" y no abre ninguna pantalla. */
-export type SectionId = 'deck' | 'opt' | 'combo' | 'arena' | 'rules' | 'community' | 'tournaments';
+export type SectionId = 'deck' | 'opt' | 'combo' | 'arena' | 'rules' | 'community' | 'market' | 'tournaments';
 export interface Section { id: SectionId; name: string; short: string; long: string[]; ready: boolean }
 
 export const SECTIONS: Section[] = [
@@ -18,6 +18,8 @@ export const SECTIONS: Section[] = [
     long: ['Consultas sobre situaciones concretas con sus cartas', 'Respuestas con explicación y base oficial', 'Jueces verificados antes de poder responder'] },
   { id: 'community', name: 'Comunidad', ready: true, short: 'Servidores, canales, mensajes y mazos compartidos entre duelistas.',
     long: ['Perfiles de duelista y mensajes privados', 'Servidores con canales', 'Comparte tus mazos en las conversaciones'] },
+  { id: 'market', name: 'Mercado', ready: true, short: 'Compra y vende cartas entre duelistas, con la versión exacta de cada una.',
+    long: ['Tu colección privada, con rareza, edición y estado de cada copia', 'Anuncios, ofertas y contraofertas con su conversación', 'Cartas relacionadas que están a la venta', 'El pago y la entrega los acordáis vosotros: la app no cobra'] },
   { id: 'tournaments', name: 'Torneos', ready: false, short: 'Torneos y eventos de tiendas y de DUEL OPTIMIZER.',
     long: ['Calendario de torneos y eventos', 'Organizados por tiendas verificadas y por DUEL OPTIMIZER'] },
 ];
@@ -31,6 +33,7 @@ const SCENE: Record<SectionId, React.ReactNode> = {
   arena: <><text x="48" y="59" className="lp">8000</text><text x="153" y="59" className="lp dim">8000</text><path d="M100 22v56" className="line" /><rect x="88" y="38" width="24" height="24" rx="5" className="die" /><circle cx="95" cy="45" r="2.2" className="fill" /><circle cx="100" cy="50" r="2.2" className="fill" /><circle cx="105" cy="55" r="2.2" className="fill" /></>,
   rules: <><path d="M100 18v64M76 82h48M62 30h76" className="line" /><path d="M62 30l-16 30h32zM138 30l-16 30h32z" /><circle cx="100" cy="20" r="5" className="fill" /></>,
   community: <><circle cx="100" cy="50" r="38" className="orbit" />{[[100, 36, 12], [66, 64, 10], [134, 64, 10]].map(([x, y, r]) => <g key={x}><circle cx={x} cy={y} r={r} className="die" /><circle cx={x} cy={y - 3} r={r / 3.2} className="fill" /><path d={`M${x - r / 2} ${y + r / 2}q${r / 2} -${r / 2} ${r} 0`} className="line" /></g>)}</>,
+  market: <>{card(62, 52, -10, 'dim')}{card(92, 50, 4)}<path d="M122 34h30l14 16-14 16h-30z" className="die" /><circle cx="154" cy="50" r="3" className="fill" /><text x="137" y="56" className="lp">€</text></>,
   tournaments: <><path d="M82 20h36v20a18 18 0 0 1-36 0zM82 26H68c0 14 6 20 16 20M118 26h14c0 14-6 20-16 20M100 58v14M84 80h32M90 72h20" /><path d="M100 28l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z" className="fill" /></>,
 };
 export const Scene = ({ id }: { id: SectionId }) => <svg className="scene" viewBox="0 0 200 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">{SCENE[id]}</svg>;

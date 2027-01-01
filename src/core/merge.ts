@@ -8,9 +8,9 @@ export function merge(local: Data, cloud: Data): Data {
   const out: Data = {};
   for (const k of new Set([...Object.keys(local), ...Object.keys(cloud)])) {
     const all = new Map<string, any>();
-    for (const x of cloud[k] ?? []) all.set(String(x.id && k !== 'coleccion' && k !== 'compra' ? x.id : x.key), x);
+    for (const x of cloud[k] ?? []) all.set(String(x.id && !/^(coleccion|compra)/.test(k) ? x.id : x.key), x);
     const mine = (local[k] ?? []).map((x) => {
-      const id = String(x.id && k !== 'coleccion' && k !== 'compra' ? x.id : x.key), other = all.get(id);
+      const id = String(x.id && !/^(coleccion|compra)/.test(k) ? x.id : x.key), other = all.get(id);
       all.delete(id);
       return k === 'decks' && other && (other.updated ?? 0) > (x.updated ?? 0) ? other : x;
     });

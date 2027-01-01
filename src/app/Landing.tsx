@@ -4,7 +4,7 @@ import { SECTIONS, Scene, Lock, type Section, type SectionId } from './sections'
 import { NewsCard } from './News';
 import { Footer } from './Pages';
 
-const NAV: [string, string][] = [['inicio', 'Inicio'], ['herramientas', 'Herramientas'], ['arena', 'DUEL ARENA'], ['comunidad', 'Comunidad'], ['rules', 'Reglas y Jueces'], ['novedades', 'Novedades']];
+const NAV: [string, string][] = [['inicio', 'Inicio'], ['herramientas', 'Herramientas'], ['arena', 'DUEL ARENA'], ['comunidad', 'Comunidad'], ['market', 'Mercado'], ['rules', 'Reglas y Jueces'], ['novedades', 'Novedades']];
 const KNOW: [string, string, SectionId][] = [
   ['Construye tus propios mazos', 'Busca en el catálogo TCG y ordena Main, Extra y Side.', 'deck'],
   ['Analiza y mejora tus estrategias', 'Consistencia, probabilidades y puntos débiles.', 'opt'],
@@ -12,6 +12,7 @@ const KNOW: [string, string, SectionId][] = [
   ['Aprende y consulta reglas', 'Con jueces verificados. En preparación.', 'rules'],
   ['Utiliza herramientas en tus duelos', 'DUEL ARENA en la mesa y práctica guiada antes de jugar.', 'arena'],
   ['Comparte estrategias', 'Servidores, canales y mazos compartidos.', 'community'],
+  ['Compra y vende cartas', 'Mercado entre duelistas con la rareza y la versión exactas.', 'market'],
   ['Descubre torneos y eventos', 'De tiendas y de DUEL OPTIMIZER. En preparación.', 'tournaments'],
 ];
 const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -33,6 +34,7 @@ function Locked({ s, close }: { s: Section; close: () => void }) {
 export function Landing() {
   const [news, setNews] = useState<News[]>(), [locked, setLocked] = useState<Section>(), [menu, setMenu] = useState(false), [cat, setCat] = useState('');
   useEffect(() => { req('api/news').then((r) => setNews(r.status === 200 ? r.j.news : [])); }, []);
+  useEffect(() => { if (/^#\/(mercado|market)$/.test(location.hash)) setLocked(SECTIONS.find((s) => s.id === 'market')); }, []);
   const open = (id: SectionId) => setLocked(SECTIONS.find((s) => s.id === id));
   const cats = [...new Set((news ?? []).map((n) => n.category))];
   return <div className="landing">

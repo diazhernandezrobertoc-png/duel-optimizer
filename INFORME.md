@@ -134,3 +134,12 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - Modalidades verificadas (juez, tienda, creador, organizador), varias por cuenta. Las concede solo el propietario; no dan permisos todavía: son una insignia.
 - Borrado de la propia cuenta con contraseña, en un solo lote. El registro guarda valor anterior y motivo.
 - Migración aditiva: `server/migracion-modalidades.sql`. Falta: verificación de correo (necesita un servicio de envío).
+
+## Mercado (1-1-2027)
+- **Catálogo comercial** aparte del Creador de Mazos: 85.449 impresiones con identificador propio (`scripts/impresiones.mjs` → `public/data/p-*.json`), fuente, fecha, estado y confianza. 119 figuran sin confirmar y ninguna tiene ilustración documentada por la fuente. El propietario puede añadir, corregir, verificar, fusionar o descartar (tabla `m_prints`).
+- **Colección** en registros individuales y privada. La antigua se pasa con un botón y se conserva copia (`coleccion_antigua`).
+- **Anuncios, compras y ofertas** en `server/market.js`: precio siempre del servidor, reserva al aceptar en un solo lote, doble confirmación, caducidades (3 días sin respuesta, 14 días acordada), bloqueos y suspensiones. Mensajes por la conversación privada de la comunidad.
+- **Administración**: resumen, denuncias, anuncios, vendedores, operaciones y catálogo, con motivo y registro. No muestra colecciones ni chats.
+- **Probado**: 20 pruebas de servidor con visitante, usuario, vendedor, juez, tienda con dos modalidades, administrador y propietario; 400 acciones al azar sin descuadres; venta completa en la interfaz móvil simulada. Sin probar: iPhone real y uso con muchas personas.
+- **No hace**: pagos, envíos, fotos de la copia, valoraciones, precios de referencia, filtro por acabado (no hay dato), ni idiomas distintos de español e inglés salvo que se añadan a mano.
+- Regenerar tras actualizar el catálogo: `node scripts/impresiones.mjs`. Instalar tablas: `server/market.sql`.

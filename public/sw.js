@@ -1,4 +1,4 @@
-// v15 modalidades, borrado de cuenta y permisos
+// v16 Mercado
 const CACHE = 'duel-__VERSION__';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];

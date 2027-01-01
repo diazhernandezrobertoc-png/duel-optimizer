@@ -8,7 +8,7 @@ import { ServerForm, ChannelForm, ServerMenu, MemberCard } from './Manage';
 const remember = (v: string) => { try { localStorage.setItem('duel-room', v); } catch { /* opcional */ } };
 const recall = () => { try { return localStorage.getItem('duel-room') ?? ''; } catch { return ''; } };
 
-export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
+export function Community({ exit, market, room: wanted, ...extras }: Extras & { exit: () => void; room?: string; market: (seller?: string) => void }) {
   const [state, setState] = useState<State | null>(null), [error, setError] = useState('');
   const [view, setView] = useState<number | 'dm'>(0), [current, setCurrent] = useState(recall), [pane, setPane] = useState<'nav' | 'chat' | 'members'>('nav');
   const [members, setMembers] = useState<Member[]>([]), [tick, setTick] = useState(0), [typing, setTyping] = useState<Record<string, number>>({}), [live, setLive] = useState(false), [focus, setFocus] = useState(0);
@@ -40,6 +40,7 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
     if (!s?.profile) return;
     const invite = localStorage.getItem('duel-invite');
     if (invite) { localStorage.removeItem('duel-invite'); const j = await call<{ id: number }>('join', { code: invite }); s = await reload(); if (j && s) return open(j.id, s); }
+    if (wanted && s.dms.some((d) => d.id === wanted)) return go(wanted, s);
     const last = recall(), owner = s.servers.find((x) => x.channels.some((c) => c.id === last));
     if (owner) { setView(owner.id); setCurrent(last); } else if (s.dms.some((d) => d.id === last)) { setView('dm'); setCurrent(last); } else if (s.servers[0]) open(s.servers[0].id, s); else setView('dm');
   };
@@ -89,6 +90,7 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
     <nav className="rail" aria-label="Comunidades">
       <button className="srv backsrv" aria-label="Volver a Duel Optimizer" onClick={exit}>‹</button>
       <button className={'srv' + (view === 'dm' ? ' on' : '')} aria-label="Mensajes privados" onClick={() => { setView('dm'); setPane('nav'); }}><Icon n="mail" />{dmUnread > 0 && <em>{dmUnread}</em>}</button>
+      <button className="srv" aria-label="Mercado" title="Mercado" onClick={() => market()}>🏷️</button>
       <hr />
       {state.servers.map((s) => <button key={s.id} className={'srv' + (view === s.id ? ' on' : '')} aria-label={s.name} title={s.name} onClick={() => open(s.id)}>
         {s.icon ? <img src={`api/c/files/${s.icon}`} alt="" /> : <b>{s.name.slice(0, 2).toUpperCase()}</b>}{s.channels.some((c) => c.unread) && !pref('s' + s.id)?.muted && <i />}</button>)}
@@ -130,7 +132,7 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
       {state.blocked.length > 0 && <><h4>Personas bloqueadas</h4>{state.blocked.map((id) => <div className="mrow" key={id}><span className="grow">{state.dms.find((d) => d.user === id)?.username ?? members.find((m) => m.id === id)?.username ?? 'Usuario'}</span><button onClick={async () => { await call('block', { user: id, on: false }); reload(); }}>Desbloquear</button></div>)}</>}</Modal>}
     {modal === 'alerts' && <Alerts close={() => { setModal(''); reload(); }} pick={async (channel, sid) => { setModal(''); const s = await reload(); if (channel) go(channel, s ?? state); else if (sid && s) open(sid, s); }} />}
     {modal === 'newdm' && <NewDm close={() => setModal('')} send={(username) => dm({ username })} />}
-    {card && person && <MemberCard member={person} server={view === 'dm' ? undefined : server} me={state.me} blocked={state.blocked.includes(person.id)} reload={() => { reload(); loadMembers(); }} close={() => setCard('')} dm={() => dm({ user: person.id })} />}
+    {card && person && <MemberCard member={person} server={view === 'dm' ? undefined : server} me={state.me} blocked={state.blocked.includes(person.id)} reload={() => { reload(); loadMembers(); }} close={() => setCard('')} sales={() => market(person.username)} dm={() => dm({ user: person.id })} />}
   </div>;
 }
 
@@ -147,7 +149,7 @@ function AddModal({ canCreate, create, close, joined }: { canCreate: boolean; cr
 }
 
 const NOTIFY: [string, string][] = [['mention', 'Me mencionan o responden'], ['role', 'Mencionan mi rol'], ['dm', 'Mensajes privados'], ['channel', 'Canales que sigo'], ['announce', 'Anuncios importantes'], ['invite', 'Me añaden a una comunidad']];
-function ProfileForm({ profile, done }: { profile?: Profile; done: () => void }) {
+export function ProfileForm({ profile, done }: { profile?: Profile; done: () => void }) {
   const [f, set] = useState<Profile>(profile ?? { username: '', bio: '', avatar: null, dms: 'shared', presence: true, notify: {} });
   return <>
     <div className="who-card"><Avatar name={f.username} file={f.avatar} size={72} /></div>

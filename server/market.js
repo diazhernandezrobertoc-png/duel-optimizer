@@ -144,10 +144,10 @@ async function editListing(env, me, id, b) {
 }
 const SORT = { new: 'l.created desc, l.id desc', cheap: 'l.price, l.id', dear: 'l.price desc, l.id', name: 'l.name, l.price, l.id' };
 async function search(env, p) {
-  const where = [OPEN], a = [Date.now()], get = (k) => clean(p.get(k), 80), like = (s) => '%' + fold(s).replace(/[\\%_]/g, '\\$&') + '%';
-  for (const w of get('q').split(/\s+/).filter(Boolean).slice(0, 6)) { where.push("l.search like ? escape '\\'"); a.push(like(w)); }
-  if (get('archetype')) { where.push("l.archetypes like ? escape '\\'"); a.push(like(get('archetype'))); }
-  if (get('code')) { where.push("l.code like ? escape '\\'"); a.push(get('code').replace(/[\\%_]/g, '\\$&') + '%'); }
+  const where = [OPEN], a = [Date.now()], get = (k) => clean(p.get(k), 80);
+  for (const w of get('q').split(/\s+/).filter(Boolean).slice(0, 6)) { where.push('instr(l.search, ?) > 0'); a.push(fold(w)); }
+  if (get('archetype')) { where.push('instr(l.archetypes, ?) > 0'); a.push(fold(get('archetype'))); }
+  if (get('code')) { where.push('instr(l.code, ?) = 1'); a.push(get('code').toUpperCase()); }
   for (const [k, col] of [['set', 'l.set_name'], ['rarity', 'l.rarity'], ['lang', 'l.lang'], ['print', 'l.print_id']]) if (get(k)) { where.push(col + ' = ?'); a.push(get(k)); }
   if (get('art')) { where.push('l.art = ?'); a.push(get('art') === 'none' ? '' : get('art')); }
   if (get('edition')) { where.push('l.edition = ?'); a.push(get('edition')); }
@@ -322,8 +322,8 @@ async function admin(request, env, me, url, tools) {
       many(env, "select json_extract(info, '$.name') as name, sum(qty) as n from m_orders where status = 'completed' group by name order by n desc limit 10")]);
     return json({ orders, listings, collections, reports, top });
   }
-  if (path === 'listings') { const s = '%' + fold(url.searchParams.get('q') ?? '').replace(/[\\%_]/g, '\\$&') + '%';
-    return json({ items: await many(env, `select ${SHOW}, l.status, l.held, u.name as email ${FROM} where (l.search like ? escape '\\' or lower(p.username) like ? escape '\\') order by l.id desc limit 100`, s, s) }); }
+  if (path === 'listings') { const s = fold(url.searchParams.get('q')).trim().slice(0, 80);
+    return json({ items: await many(env, `select ${SHOW}, l.status, l.held, u.name as email ${FROM} where (instr(l.search, ?) > 0 or instr(lower(p.username), ?) > 0) order by l.id desc limit 100`, s, s) }); }
   if ((m = path.match(/^listings\/(\d+)$/)) && post) {
     const id = Number(m[1]), l = await one(env, 'select * from m_listings where id = ?', id); if (!l) fail(404, 'No existe.');
     if (l.user_id === me.id && b.action !== 'feature') fail(403, 'Es tu propio anuncio: gestiónalo desde tu colección.');

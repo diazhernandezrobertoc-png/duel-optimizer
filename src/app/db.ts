@@ -5,7 +5,7 @@ const open = () => new Promise<IDBDatabase>((ok, ko) => {
   r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error);
 });
 // Datos personales separados por cuenta. La primera cuenta que entra en el dispositivo conserva lo que ya había.
-export const SYNCED = ['decks', 'coleccion', 'compra', 'combos', 'meta', 'duelos'];
+export const SYNCED = ['decks', 'coleccion', 'coleccion_antigua', 'compra', 'combos', 'meta', 'duelos'];
 // «nube» es la versión guardada y «sucio» cuenta los cambios sin subir.
 const PERSONAL = [...SYNCED, 'arena', 'nube', 'sucio'];
 let changed = () => {};

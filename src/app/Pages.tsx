@@ -29,6 +29,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
       <li>Lo que guardas en la app: mazos, colección, lista de compra, combos, resultados anotados, duelos de DUEL ARENA y tu saludo.</li>
       <li>En la comunidad: tu perfil, mensajes, archivos que subas y tu participación en servidores.</li>
       <li>Si pides una modalidad verificada (juez, tienda, creador u organizador): lo que escribas para comprobarla y el resultado de la revisión.</li>
+      <li>En el Mercado: tu colección (privada; no se muestra a nadie, tampoco en el panel de administración), tus anuncios (los ven las cuentas registradas) y tus operaciones, que ven la otra parte y la administración para resolver problemas. La administración no lee tus conversaciones privadas.</li>
       <li>Avisos de tu cuenta y un registro de acciones de administración (altas, cambios de estado y publicaciones).</li>
       <li>La dirección IP, para limitar intentos de acceso y altas automáticas. Esos contadores se borran pasados uno o dos días.</li>
     </ul>
@@ -45,6 +46,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
   condiciones: ({ contacto }) => <>
     <h3>El servicio</h3><p>DUEL OPTIMIZER ofrece herramientas para jugadores de Yu-Gi-Oh! TCG. El uso básico es gratuito. No se garantiza que esté disponible sin interrupciones.</p>
     <h3>Tu cuenta</h3><p>Una cuenta por persona. Cuida tu contraseña y tu código de recuperación. Debes tener al menos 14 años o permiso de tu padre, madre o tutor.</p>
+    <h3>Mercado</h3><p>La app pone en contacto a personas que compran y venden cartas. No es parte de la venta, no cobra, no guarda dinero, no envía y no garantiza las cartas. Una operación «acordada» reserva unidades, pero no significa que esté pagada o entregada. Publica solo cartas auténticas que tengas. Los menores de 18 años necesitan permiso de su padre, madre o tutor. Quien venda como negocio debe cumplir sus obligaciones legales. La administración puede retirar anuncios y suspender vendedores indicando el motivo.</p>
     <h3>Normas de convivencia</h3><ul><li>Nada de insultos, acoso, discriminación ni contenido sexual o ilegal.</li><li>No publiques datos personales de otras personas.</li><li>No suplantes a jueces, tiendas ni a otros duelistas.</li><li>No intentes acceder a cuentas o datos ajenos ni automatizar peticiones.</li></ul>
     <p>El incumplimiento puede suponer la retirada de contenido, la suspensión o el bloqueo de la cuenta.</p>
     <h3>Tus contenidos</h3><p>Siguen siendo tuyos. Al compartirlos en la comunidad permites que se muestren a quienes tengan acceso.</p>
