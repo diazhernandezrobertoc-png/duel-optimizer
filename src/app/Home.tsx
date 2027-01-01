@@ -11,7 +11,7 @@ const TOOLS: [Dest, string, string, string][] = [
   ['combo', 'Combo Lab', 'Guarda y repasa tus líneas.', 'M6 6h.1M18 12h.1M6 18h.1M8 7l8 4M16 13l-8 4'],
   ['meta', 'Meta Analyzer', 'Listas publicadas de torneos.', 'M8 4h8v5a4 4 0 0 1-8 0zM12 13v4M8 20h8M4 5h4M16 5h4'],
   ['col', 'Colección personal', 'Lo que tienes y lo que te falta.', 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4'],
-  ['community', 'Comunidad', 'Próximamente.', 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-6 12-6 12 0M16 11a3 3 0 1 0 0-6M17 14c3 0 5 2 5 6'],
+  ['community', 'Comunidad', 'Servidores, canales y mensajes.', 'M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-6 12-6 12 0M16 11a3 3 0 1 0 0-6M17 14c3 0 5 2 5 6'],
 ];
 const Svg = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
@@ -31,7 +31,7 @@ export function Home({ me, decks, go, openDeck, read }: { me: Me; decks: Deck[];
       <section><h2>Mazos recientes</h2>{recent.map((d) => <button key={d.id} className="recent" onClick={() => openDeck(d.id)}><b>{d.name}</b><small>Main {d.main.length} · Extra {d.extra.length} · Side {d.side.length}{d.updated ? ` · ${day(d.updated)}` : ''}</small></button>)}</section>
       <section><h2>Novedades</h2>{me.news.length ? me.news.slice(0, 4).map((n) => <div className="panel" key={n.id}><small>{day(n.ts)}</small><h3>{n.title}</h3><p>{n.body}</p></div>) : <p className="mute">No hay novedades publicadas.</p>}</section>
       <section id="notificaciones"><h2>Notificaciones</h2>{me.notifications.length ? <>{me.notifications.slice(0, 6).map((n) => <div className={'panel' + (n.seen ? '' : ' unread')} key={n.id}><small>{day(n.ts)}</small><p>{n.text}</p></div>)}{!!unread && <button onClick={read}>Marcar como leídas</button>}</> : <p className="mute">No tienes notificaciones.</p>}</section>
-      <section><h2>Comunidad</h2><p className="mute">La comunidad todavía no está construida, así que aún no hay actividad.</p></section>
+      <section><h2>Comunidad</h2><p className="mute">Habla con otros duelistas y comparte tus mazos.</p><button className="wide" onClick={() => go('community')}>Entrar en la comunidad</button></section>
     </div>
   </div>;
 }

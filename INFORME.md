@@ -78,3 +78,11 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - Propietario: se crea una sola vez con un código (en el servidor solo está su huella, OWNER_CODE_HASH).
 - Claude IA: solo propietario; necesita el secreto ANTHROPIC_API_KEY en el Worker duel-optimizer.
 - Comunidad: sin construir. El código de la app es público (repositorio); los datos y las funciones del servidor no.
+
+## Comunidad (v5)
+
+- Código: `server/community.js` (permisos, mensajes, moderación y señal en tiempo real `Hub`), `server/community.sql`, `src/app/community/`.
+- Tiempo real: Durable Object `Hub` (plan gratuito). Solo reparte avisos; los datos se piden con permisos. Si falla, consulta cada 6 s.
+- Archivos: en D1, 1,5 MB por archivo, 30 al día y 40 MB por persona, 300 MB en total. R2 no se usa (exige método de pago).
+- Pruebas: `tsx --test tests/*.test.ts` y `NODE_PATH=$(npm root -g) tsx tests/e2e-community.ts`.
+- Pendiente: notificaciones del teléfono (push), llamadas de voz/vídeo y torneos gestionados.

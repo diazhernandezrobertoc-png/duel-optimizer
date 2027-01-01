@@ -1,4 +1,6 @@
 // Worker independiente "duel-optimizer": archivos, imágenes, cuentas con aprobación, administración y Claude.
+import { community, Hub } from './community.js';
+export { Hub };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', webmanifest: 'application/manifest+json' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 const fail = (status, error) => json({ error }, status);
@@ -209,6 +211,7 @@ async function api(request, env, path) {
     return json({ version: cur + 1 });
   }
 
+  if (path.startsWith('/api/c/')) return community(request, env, me);
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
   if (path.startsWith('/api/admin/')) {
     if (!staff) return fail(403, 'Sin permiso.');

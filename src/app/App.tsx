@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { Card, Deck, Zone, Role } from '../core/types';
+import type { Card, Deck, Zone, Role, Combo } from '../core/types';
 import { unpack, search, kind, displayName, cardmarketUrl, productUrl, ES_STATUS, type Filters } from '../core/cards';
 import * as D from '../core/deck';
 import { relations, GROUPS, type Group } from '../core/relations';
 import { atLeast, draw, monteCarlo } from '../core/prob';
 import { Duel } from './Duel';
 import { Gate } from './Auth';
+import { Community } from './community/Community';
 import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
 import { req, type Me } from './session';
-import { Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
+import { useStored, Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
 interface Catalog { manifest: Manifest; cards: Card[]; history: { date: string; name: string; from: string; to: string }[]; banlist: { date: string; source: string; mismatches: string[] } }
@@ -59,11 +60,21 @@ function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck
   </article>;
 }
 
+/** Un enlace de invitación se recuerda hasta que la cuenta pueda entrar. */
+const invited = () => { try { return !!localStorage.getItem('duel-invite'); } catch { return false; } };
+try { const code = new URLSearchParams(location.search).get('invite'); if (code) { localStorage.setItem('duel-invite', code); history.replaceState(null, '', location.pathname); } } catch { /* sin almacenamiento */ }
+function Social(props: Omit<React.ComponentProps<typeof Community>, 'combos'>) {
+  const [combos] = useStored<Combo[]>('combos', []);
+  return <Community {...props} combos={combos} />;
+}
+
 function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community'>('home');
+  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community'>(invited() ? 'community' : 'home');
+  const [social, setSocial] = useState(0);
+  useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
   const [ana, setAna] = useState<'play' | 'score' | 'hand' | 'combo' | 'opt'>('play');
   const [col, setCol] = useState<'mine' | 'buy'>('mine');
   const [more, setMore] = useState<'meta' | 'account' | 'set'>('account');
@@ -144,7 +155,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
 
   return <>
     <header><button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><h1>DUEL <b>OPTIMIZER</b></h1></button>
-      <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥</button>
+      <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
       {tab !== 'home' && tab !== 'admin' && tab !== 'community' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
@@ -157,7 +168,11 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
       {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} />}
-      {tab === 'community' && <section className="panel"><h2>Comunidad</h2><p>Todavía no está construida. Aquí irán los servidores, canales, mensajes y torneos.</p></section>}
+      {tab === 'community' && <Social byId={byId} decks={decks} exit={() => setTab('home')} openShared={(s) => {
+        const known = (ids: number[]) => ids.filter((id) => byId.has(id));
+        const d = { ...D.emptyDeck(), name: s.name || 'Mazo compartido', main: known(s.main), extra: known(s.extra), side: known(s.side), updated: Date.now() };
+        setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`);
+      }} />}
       {tab === 'admin' && me.user.role !== 'user' && <Admin me={me} cards={cat?.cards ?? []} deck={deck} reload={reload} />}
       {tab === 'deck' && <Builder {...common} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
         create={(d) => { setDecks([{ ...d, updated: Date.now() }, ...decks]); setCur(d.id); }}
