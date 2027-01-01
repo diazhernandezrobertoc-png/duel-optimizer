@@ -7,7 +7,8 @@ import { mathSuggestions } from '../core/optimize';
 import { advise, type Advice } from '../core/advisor';
 import { get, put, type Item } from './db';
 import { buildDeck } from '../core/builder';
-import { req, stretch, day, left, ROLE, type Me } from './session';
+import { req, stretch, day, left, ROLE, type Me, type Greeting } from './session';
+import { GREETING } from './Home';
 import { logout } from './Auth';
 
 export const pct = (x: number) => (x * 100).toFixed(1) + ' %';
@@ -201,7 +202,24 @@ export function Meta({ byId }: { byId: Map<number, Card> }) {
 }
 
 const KEYS = ['decks', 'coleccion', 'compra', 'combos', 'meta'];
-export function Account({ me }: { me: Me }) {
+const FIELDS: [keyof Greeting, string, number][] = [['top', 'Saludo', 30], ['name', 'Cómo quieres que te llame', 30], ['text', 'Mensaje', 140]];
+function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
+  const [form, setForm] = useState<Greeting>(me.greeting ?? {}), [msg, setMsg] = useState('');
+  const fallback: Greeting = { ...GREETING, name: me.user.email.split('@')[0] };
+  const save = async (g: Greeting) => {
+    const r = await req('api/greeting', 'POST', g);
+    if (r.status !== 200) return setMsg(r.j.error);
+    setForm(g); setMsg('Saludo guardado.'); reload();
+  };
+  return <form className="panel" onSubmit={(e) => { e.preventDefault(); save(form); }}>
+    <h3>Tu saludo en el inicio</h3>
+    {FIELDS.map(([k, label, max]) => <label key={k}>{label}<input maxLength={max} placeholder={fallback[k]} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></label>)}
+    <div className="row wrap"><button className="gold">Guardar saludo</button><button type="button" onClick={() => save({})}>Restablecer</button></div>
+    {msg && <p role="status">{msg}</p>}
+  </form>;
+}
+
+export function Account({ me, reload }: { me: Me; reload: () => void }) {
   const u = me.user;
   const [msg, setMsg] = useState(''), [old, setOld] = useState(''), [next, setNext] = useState('');
   const upload = async (force: boolean): Promise<void> => {
@@ -230,6 +248,7 @@ export function Account({ me }: { me: Me }) {
   return <><div className="panel"><h2>Mi perfil</h2><p><b>{u.email}</b> <span className="tag">{ROLE[u.role]}</span></p>
     <p>{u.role === 'owner' ? 'Acceso permanente.' : `Acceso hasta el ${day(u.expires)} (${left(u.expires)}).`}</p>
     <div className="row wrap"><button className="gold" onClick={() => upload(false)}>Subir a la nube</button><button onClick={download}>Bajar de la nube</button><button onClick={logout}>Cerrar sesión</button></div></div>
+    <GreetingForm me={me} reload={reload} />
     <details className="panel"><summary>Cambiar contraseña</summary>
       <input type="password" placeholder="Contraseña actual" value={old} onChange={(e) => setOld(e.target.value)} />
       <input type="password" placeholder="Contraseña nueva" value={next} onChange={(e) => setNext(e.target.value)} />
