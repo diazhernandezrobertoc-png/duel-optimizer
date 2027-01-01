@@ -49,3 +49,26 @@ test('crear mazo desde cartas: legal, 40 cartas y con motivo', () => {
     assert.ok(r.picks.every((p) => p.reason));
   }
 });
+import { advise } from '../src/core/advisor';
+const meta = JSON.parse(readFileSync('public/data/meta.json', 'utf8'));
+test('consejos: meta real y nunca quitar cartas con interacción', () => {
+  const list = meta[1];
+  const filler = cards.filter((c) => c.frame === 'normal' && !c.archetypes.length && c.ban === 'Unlimited').slice(100, 101)[0];
+  const key = list.main[list.main.findIndex((i: number) => byId.get(i)!.archetypes.length)];
+  const main = list.main.filter((i: number) => i !== key); const n = list.main.length - main.length;
+  for (let i = 0; i < n; i++) main.push(filler.id);
+  const a = advise({ ...D.emptyDeck(), main, extra: list.extra }, byId, cards, meta);
+  assert.equal(a.matched[0].archetype, 'Angelechy');
+  assert.ok(a.adds.some((x) => x.id === key && x.qty >= 1), 'recupera la carta clave');
+  assert.deepEqual(a.removes.map((x) => x.id), [filler.id]);
+  const b = buildDeck([get('Dark Magician')], cards, meta);
+  const r = advise(b.deck, byId, cards, meta);
+  assert.equal(r.matched.length, 0);
+  assert.ok(!r.removes.some((x) => [get('Dark Magician').id, get('Dark Magical Circle').id, get('Eternal Soul').id].includes(x.id)));
+  console.log('DM quitar:', r.adds.map((x) => byId.get(x.id)!.name + ' => ' + x.reason).join(' || '), r.removes.map((x) => byId.get(x.id)!.name).join('; '), '| añadir:', r.adds.slice(0, 5).map((x) => byId.get(x.id)!.name).join('; '));
+  const real = buildDeck([byId.get(key)!], cards, meta);
+  assert.ok(real.real); assert.deepEqual(D.validate(real.deck, byId), []);
+});
+test('las 8 listas del meta son legales', () => {
+  for (const r of meta) assert.deepEqual(D.validate({ ...D.emptyDeck(), main: r.main, extra: r.extra, side: r.side }, byId), [], r.archetype);
+});

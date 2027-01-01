@@ -59,3 +59,9 @@ PUBLICADA en https://duel-optimizer.fitlab-web.workers.dev (31/12/2026). La colu
 Creado en Cloudflare: base D1 duel-optimizer-db (con sus tablas). fitlab sin cambios. Worker duel-optimizer creado; sirve los archivos del commit 8629966 de GitHub (un cambio en la app requiere actualizar SRC_BASE).
 La dirección es duel-optimizer.fitlab-web.workers.dev: el subdominio es de la cuenta y cambiarlo afectaría a fitlab.
 No hay recuperación de contraseña ni actualización automática del catálogo.
+
+## Actualización 01-01-2027: consejos según el meta y nuevo diseño
+
+- La pestaña «Consejos» ya no usa un modelo de IA: sugiere a partir de 8 listas reales del Top 8 de la YCS Bolonia (05-12-2026, https://ygoprodeck.com/tournament/ycs-bologna-5409) y, si el mazo no coincide con ninguna, a partir del texto y arquetipo de las cartas. No propone quitar cartas con interacción o función.
+- El meta son 8 listas de un solo torneo y no se actualiza solo.
+- Rediseño visual y corrección del texto de péndulo de 374 cartas.

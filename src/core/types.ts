@@ -18,4 +18,4 @@ export type Role = 'starter' | 'extender' | 'handtrap' | 'interrupt' | 'breaker'
 export interface Owned { key: string; id: number; code: string; rarity: string; lang: string; condition: string; qty: number; wanted: number }
 export interface Step { card: number; action: string; zone: string; needs: string; result: string }
 export interface Combo { id: string; name: string; pieces: number[]; steps: Step[]; board: string }
-export interface Result { id: string; tournament: string; date: string; place: string; archetype: string; source: string; main: number[]; extra: number[]; side: number[] }
+export interface Result { id: string; tournament: string; date: string; place: string; archetype: string; source: string; player?: string; main: number[]; extra: number[]; side: number[] }

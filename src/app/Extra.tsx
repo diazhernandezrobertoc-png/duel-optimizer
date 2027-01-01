@@ -3,7 +3,8 @@ import type { Card, Deck, Owned, Combo, Step, Result, Role } from '../core/types
 import { displayName, search } from '../core/cards';
 import * as D from '../core/deck';
 import { analyze, searchLinks, suggestRoles, ROLES } from '../core/analyze';
-import { candidates, validateChanges, applyChange, mathSuggestions, type Change } from '../core/optimize';
+import { mathSuggestions } from '../core/optimize';
+import { advise, type Advice } from '../core/advisor';
 import { get, put, type Item } from './db';
 import { buildDeck } from '../core/builder';
 
@@ -26,6 +27,16 @@ export function Picker({ cards, onPick, label }: { cards: Card[]; onPick: (c: Ca
 const Bars = ({ data }: { data: Record<string, number> }) => {
   const max = Math.max(1, ...Object.values(data));
   return <>{Object.entries(data).sort().map(([k, v]) => <div className="bar" key={k}><span>{k}</span><i style={{ width: `${(v / max) * 55}%` }} /><b>{v}</b></div>)}</>;
+};
+
+export function useMeta(): Result[] {
+  const [mine] = useStored<Result[]>('meta', []), [base, setBase] = useState<Result[]>([]);
+  useEffect(() => { fetch('data/meta.json').then((r) => (r.ok ? r.json() : [])).then(setBase).catch(() => {}); }, []);
+  return useMemo(() => [...base, ...mine.filter((r) => r.main.length)], [base, mine]);
+}
+export const Img = ({ id, name }: { id: number; name: string }) => {
+  const [bad, setBad] = useState(false);
+  return bad ? <span className="art ph">{name}</span> : <img className="art" loading="lazy" alt={name} src={`img/${id}.jpg`} onError={() => setBad(true)} />;
 };
 
 type P = { deck: Deck; byId: Map<number, Card>; update: (d: Deck) => void };
@@ -75,55 +86,41 @@ export function Combos({ deck, byId, cards }: P & { cards: Card[] }) {
 }
 
 export function Optimizer({ deck, byId, update, cards }: P & { cards: Card[] }) {
-  const [goal, setGoal] = useState('Mejora la consistencia'), [only, setOnly] = useState(false), [keep, setKeep] = useState<number[]>([]);
-  const [changes, setChanges] = useState<Change[]>([]), [state, setState] = useState('');
-  const [owned] = useStored<Owned[]>('coleccion', []), [session] = useStored<{ token: string } | null>('sesion', null);
+  const meta = useMeta();
+  const a = useMemo(() => (deck.main.length >= 5 ? advise(deck, byId, cards, meta) : undefined), [deck, byId, cards, meta]);
   const math = useMemo(() => mathSuggestions(deck, byId), [deck, byId]);
-  useEffect(() => { setChanges([]); setState(''); }, [deck.id]);
-  async function ask() {
-    setState('Analizando…'); setChanges([]);
-    const have = only ? new Set(owned.filter((o) => o.qty > 0).map((o) => o.id)) : undefined;
-    const pool = candidates(deck, byId, cards, have);
-    if (!pool.length) return setState('No hay candidatas relacionadas' + (only ? ' en tu colección.' : '.'));
-    const line = (c: Card) => `${c.id} | ${c.name} | ${c.desc.slice(0, 220)}`;
-    const list = [...new Set(deck.main)].map((i) => `${deck.main.filter((x) => x === i).length}x ${byId.get(i) ? line(byId.get(i)!) : i}${keep.includes(i) ? ' [CONSERVAR]' : ''}`).join('\n');
-    try {
-      const r = await fetch('/api/ai', { method: 'POST', headers: { authorization: 'Bearer ' + session?.token }, body: JSON.stringify({ goal, deck: list, pool: pool.map(line).join('\n') }) });
-      const j = await r.json(); if (!r.ok) throw new Error(j.error);
-      const valid = validateChanges(j.changes, deck, byId, pool, keep);
-      setChanges(valid); setState(valid.length ? '' : 'La IA no propuso ningún cambio válido.');
-    } catch (e) { setState('No se pudo consultar la IA: ' + (e as Error).message); }
-  }
+  const [msg, setMsg] = useState('');
+  const add = (x: Advice) => { const c = byId.get(x.id)!; let d = deck; for (let i = 0; i < x.qty; i++) d = D.add(d, c);
+    if (d === deck) return setMsg(D.addError(deck, c, D.zoneFor(c)) ?? ''); update(d); setMsg(`Añadida: ${displayName(c)}`); };
+  const drop = (x: Advice) => { let d = deck; for (let i = 0; i < x.qty; i++) d = D.remove(d, x.id, 'main'); update(d); setMsg(''); };
+  if (!a) return <p>Añade al menos 5 cartas al Main Deck.</p>;
+  const row = (x: Advice, kind: 'add' | 'drop') => <div className={'advice ' + kind} key={kind + x.id}><Img id={x.id} name={nameOf(byId, x.id)} />
+    <div><b>{kind === 'add' ? '+' : '−'}{x.qty} {nameOf(byId, x.id)}</b><small>{x.reason}</small>
+      <button className={kind === 'add' ? 'gold' : ''} onClick={() => (kind === 'add' ? add(x) : drop(x))}>{kind === 'add' ? 'Añadir' : 'Quitar'}</button></div></div>;
+  const m = a.matched[0];
   return <>
-    <div className="panel"><h3>Cálculo exacto</h3>
-      {!math.length && <p><small>Necesita 40 cartas en el Main y algún starter marcado.</small></p>}
-      {math.map((m) => <p key={m.id}>Otra copia de <b>{nameOf(byId, m.id)}</b>: abrir starter pasa de {pct(m.before)} a {pct(m.swap)} si sustituye una carta, o a {pct(m.grow)} si amplía el mazo.</p>)}</div>
-    <div className="panel"><h3>Asistente con IA</h3>
-      <select value={goal} onChange={(e) => setGoal(e.target.value)}>{['Haz este mazo más competitivo', 'Mejora la consistencia', 'Optimiza el primer turno', 'Mejora el segundo turno', 'Reduce cartas muertas', 'Refuerza contra interrupciones', 'Mejora la recuperación', 'Añade protección'].map((g) => <option key={g}>{g}</option>)}</select>
-      <label><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Solo con mi colección</label>
-      <details><summary>Cartas que quiero conservar ({keep.length})</summary>{[...new Set(deck.main)].map((i) => <label className="line" key={i}><input type="checkbox" checked={keep.includes(i)} onChange={(e) => setKeep(e.target.checked ? [...keep, i] : keep.filter((x) => x !== i))} /> {nameOf(byId, i)}</label>)}</details>
-      {session ? <button className="gold" disabled={deck.main.length < 10} onClick={ask}>Pedir propuestas</button> : <p>Inicia sesión en «Más → Cuenta» para usar la IA.</p>}
-      {state && <p>{state}</p>}
-      <p><small>Las explicaciones las redacta una IA y pueden equivocarse. Solo puede proponer cartas reales y legales; nada cambia sin que aceptes.</small></p></div>
-    {changes.map((c, i) => <div className="panel" key={i}>
-      <p><b>{c.remove === null ? 'Añadir' : `Quitar ${c.qty}× ${nameOf(byId, c.remove)} y añadir`} {c.qty}× {nameOf(byId, c.add)}</b></p>
-      <p>Motivo: {c.reason}<br />Sinergia: {c.synergy}<br />Ventajas: {c.pros}<br />Inconvenientes: {c.cons}<br />Efecto en la consistencia: {c.effect}</p>
-      <div className="row"><button className="gold" onClick={() => { const ok = validateChanges([c], deck, byId, cards, keep); if (ok.length) { update(applyChange(deck, ok[0])); setChanges(changes.filter((_, j) => j !== i)); } else setState('Ese cambio ya no es posible.'); }}>Aceptar</button>
-        <button onClick={() => setChanges(changes.filter((_, j) => j !== i))}>Rechazar</button></div></div>)}
+    <div className="banner">{m ? <><small>Comparado con el meta</small><h3>{m.archetype}</h3><p>{a.matched.length} lista(s) del {m.tournament} · {m.date}</p>
+      {a.matched.map((r) => <a key={r.id} href={r.source} target="_blank" rel="noreferrer">{r.place}</a>)}</>
+      : <><small>Sin lista parecida en el meta</small><h3>Por interacciones</h3><p>Tu motor no aparece en las {meta.length} listas disponibles. Los consejos salen del texto y el arquetipo de tus cartas, y de las genéricas que sí se juegan.</p></>}</div>
+    {msg && <p className="notice">{msg}</p>}
+    <h2>Conviene añadir</h2>{a.adds.length ? a.adds.map((x) => row(x, 'add')) : <p>Tu mazo ya lleva lo que juegan las listas comparadas.</p>}
+    <h2>Candidatas a salir</h2>{a.removes.length ? a.removes.map((x) => row(x, 'drop')) : <p>No recomiendo quitar ninguna carta: todas tienen una interacción o función detectada.</p>}
+    {!!math.length && <div className="panel"><h3>Probabilidades</h3>{math.map((x) => <p key={x.id}>Otra copia de <b>{nameOf(byId, x.id)}</b>: abrir starter pasa de {pct(x.before)} a {pct(x.swap)}.</p>)}</div>}
+    <p><small>Consejos calculados a partir de listas publicadas y del texto de las cartas. No sustituyen probar el mazo.</small></p>
   </>;
 }
 
 export function AutoDeck({ cards, byId, onCreate }: { cards: Card[]; byId: Map<number, Card>; onCreate: (d: Deck) => void }) {
-  const [seeds, setSeeds] = useState<Card[]>([]), [out, setOut] = useState<ReturnType<typeof buildDeck>>();
+  const meta = useMeta(), [seeds, setSeeds] = useState<Card[]>([]), [out, setOut] = useState<ReturnType<typeof buildDeck>>();
   return <details className="panel"><summary>✨ Crear un mazo a partir de cartas</summary>
     <Picker cards={cards} label="Elige hasta 4 cartas…" onPick={(c) => { setOut(undefined); if (seeds.length < 4 && !seeds.some((s) => s.id === c.id)) setSeeds([...seeds, c]); }} />
     <div className="chips">{seeds.map((s) => <button key={s.id} onClick={() => { setOut(undefined); setSeeds(seeds.filter((x) => x.id !== s.id)); }}>{displayName(s)} ✕</button>)}</div>
-    <button className="gold" disabled={!seeds.length} onClick={async () => setOut(buildDeck(seeds, cards, (await get<Result[]>('meta')) ?? []))}>Montar mazo</button>
-    {out && <><p><b>Main {out.deck.main.length} · Extra {out.deck.extra.length}</b> · {out.engine} cartas del motor</p>
+    <button className="gold" disabled={!seeds.length} onClick={() => setOut(buildDeck(seeds, cards, meta))}>Montar mazo</button>
+    {out && <><p><b>Main {out.deck.main.length} · Extra {out.deck.extra.length}</b> · {out.real ? `lista real: ${out.real.archetype}, ${out.real.place} ${out.real.tournament}` : `${out.engine} cartas del motor`}</p>
       {out.deck.main.length < 40 && <p className="warn">No hay suficientes cartas relacionadas: complétalo a mano hasta 40.</p>}
       <button className="gold" onClick={() => { onCreate(out.deck); setOut(undefined); setSeeds([]); }}>Guardar como mazo nuevo</button>
-      {out.picks.map((p) => <p key={p.id}><b>{p.qty}× {nameOf(byId, p.id)}</b> <span className="tag">{p.zone.toUpperCase()}</span><br /><small>{p.reason}</small></p>)}</>}
-    <p><small>Es un borrador legal basado en el texto de las cartas, no un mazo probado en torneo. Después puedes pedir mejoras a la IA en «Analizar → Optimizador».</small></p>
+      {out.picks.map((p) => <div className="advice" key={p.zone + p.id}><Img id={p.id} name={nameOf(byId, p.id)} /><div><b>{p.qty}× {nameOf(byId, p.id)}</b> <span className="tag">{p.zone.toUpperCase()}</span><small>{p.reason}</small></div></div>)}</>}
+    <p><small>Si tus cartas están en una lista real del meta, se copia esa lista; si no, es un borrador basado en las interacciones. Después puedes revisar consejos en «Analizar → Consejos».</small></p>
   </details>;
 }
 
@@ -165,7 +162,7 @@ export function Collection({ deck, byId, cards, onBuy }: { deck: Deck; byId: Map
 }
 
 export function Meta({ byId }: { byId: Map<number, Card> }) {
-  const [list, setList] = useStored<Result[]>('meta', []);
+  const [list, setList] = useStored<Result[]>('meta', []), all = useMeta(), base = all.filter((r) => r.player);
   const [f, setF] = useState({ tournament: '', date: '', place: '', archetype: '', source: '' });
   const [deckFile, setDeckFile] = useState<Deck>(), [msg, setMsg] = useState('');
   const [a, setA] = useState(''), [b, setB] = useState('');
@@ -174,13 +171,14 @@ export function Meta({ byId }: { byId: Map<number, Card> }) {
   const diff = () => { const x = list.find((r) => r.id === a), y = list.find((r) => r.id === b); if (!x || !y) return null;
     const ids = new Set([...x.main, ...y.main]); return [...ids].map((id) => [id, x.main.filter((i) => i === id).length, y.main.filter((i) => i === id).length]).filter((r) => r[1] !== r[2]); };
   return <>
-    <div className="panel"><h3>Registrar un resultado</h3><p><small>No hay una fuente autorizada y automática de resultados. Solo aparece lo que registres, con su enlace de origen.</small></p>
+    <div className="panel"><h3>Registrar un resultado</h3><p><small>La app incluye el Top 8 del YCS Bolonia 2026. No se actualiza sola: puedes añadir más resultados con su enlace.</small></p>
       {(['tournament', 'date', 'place', 'archetype', 'source'] as const).map((k) => <input key={k} type={k === 'date' ? 'date' : 'text'} aria-label={k} placeholder={{ tournament: 'Torneo', date: 'Fecha', place: 'Puesto', archetype: 'Arquetipo', source: 'Enlace a la fuente (https://…)' }[k]} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
       <label className="btn">Lista YDK (opcional)<input type="file" hidden accept=".ydk" onChange={async (e) => { const file = e.target.files?.[0]; if (file) setDeckFile(D.fromYdk(await file.text(), byId).deck); e.target.value = ''; }} /></label>
       {deckFile && <small> {deckFile.main.length} + {deckFile.extra.length} + {deckFile.side.length} cartas</small>}
       <button className="gold" onClick={() => { if (!f.tournament || !f.date || !f.archetype || !/^https:\/\/\S+$/.test(f.source)) return setMsg('Faltan torneo, fecha, arquetipo o un enlace https válido.');
         setList([{ ...f, id: uid(), main: deckFile?.main ?? [], extra: deckFile?.extra ?? [], side: deckFile?.side ?? [] }, ...list]); setDeckFile(undefined); setMsg('Guardado.'); }}>Guardar</button>{msg && <p>{msg}</p>}</div>
-    {!list.length ? <p>No hay datos de torneos todavía.</p> : <>
+    {base.map((r) => <div className="advice" key={r.id}><Img id={r.main.find((id) => byId.get(id)?.archetypes.length) ?? r.main[0]} name={r.archetype} /><div><b>{r.place} · {r.archetype}</b><small>{r.player} · {r.tournament} · {r.date}</small><a href={r.source} target="_blank" rel="noreferrer">Ver lista</a></div></div>)}
+    {!list.length ? <p>No has registrado resultados propios.</p> : <>
       <div className="panel"><h3>Frecuencia ({list.length} resultados)</h3><Bars data={count} /></div>
       <div className="panel"><h3>Cartas más usadas</h3>{usage('main').map(([id, n]) => <p key={id}>{nameOf(byId, id)}: {n} listas</p>)}<h3>Side Deck habitual</h3>{usage('side').map(([id, n]) => <p key={id}>{nameOf(byId, id)}: {n} listas</p>)}</div>
       <div className="panel"><h3>Comparar dos listas</h3>{[[a, setA], [b, setB]].map(([v, s]: any, i) => <select key={i} value={v} onChange={(e) => s(e.target.value)}><option value="">Elige lista {i + 1}</option>{list.filter((r) => r.main.length).map((r) => <option key={r.id} value={r.id}>{r.archetype} · {r.tournament} · {r.date}</option>)}</select>)}

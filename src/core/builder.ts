@@ -2,6 +2,7 @@ import type { Card, Deck, Result } from './types';
 import { relations, directReason } from './relations';
 import { emptyDeck, add, addError, zoneFor, limitOf } from './deck';
 import { suggestRoles } from './analyze';
+import { staples } from './advisor';
 
 /** Selección editorial de genéricas habituales. NO son datos de torneos. */
 export const GENERICS = ['Ash Blossom & Joyous Spring', 'Infinite Impermanence', 'Effect Veiler', 'Nibiru, the Primal Being', 'Ghost Ogre & Snow Rabbit',
@@ -10,6 +11,16 @@ export interface Pick { id: number; qty: number; zone: 'main' | 'extra'; reason:
 
 export function buildDeck(seeds: Card[], all: Card[], meta: Result[] = []) {
   const byId = new Map(all.map((c) => [c.id, c]));
+  // Si las cartas elegidas están en una lista real del meta, se parte de esa lista.
+  const generic = staples(meta, byId);
+  const real = seeds.every((s) => !generic.has(s.id)) ? meta.find((r) => seeds.every((s) => r.main.includes(s.id) || r.extra.includes(s.id))) : undefined;
+  if (real) {
+    const deck: Deck = { ...emptyDeck(`${real.archetype} (${real.tournament} ${real.place})`.slice(0, 80)), main: [...real.main], extra: [...real.extra], side: [...real.side] };
+    deck.roles = Object.fromEntries(deck.main.map((id) => [id, suggestRoles(byId.get(id)!)]));
+    const picks: Pick[] = (['main', 'extra'] as const).flatMap((zone) => [...new Set(real[zone])].map((id) => ({
+      id, zone, qty: real[zone].filter((x) => x === id).length, reason: `Lista real de ${real.player}, ${real.place} en ${real.tournament} (${real.date}).` })));
+    return { deck, picks, engine: deck.main.length, real };
+  }
   const found = new Map<number, { card: Card; score: number; reason: string; direct: boolean }>();
   for (const seed of seeds)
     for (const r of relations(seed, all)) {
@@ -46,13 +57,9 @@ export function buildDeck(seeds: Card[], all: Card[], meta: Result[] = []) {
     }
   }
   const engine = deck.main.length;
-  const use = new Map<number, number>();
-  for (const r of meta) for (const id of new Set([...r.main])) use.set(id, (use.get(id) ?? 0) + 1);
-  const fromMeta = [...use].filter(([, n]) => meta.length >= 3 && n / meta.length >= 0.4).sort((a, b) => b[1] - a[1])
-    .map(([id]) => byId.get(id)).filter((c): c is Card => !!c && zoneFor(c) === 'main' && !c.archetypes.length);
-  for (const c of fromMeta) put(c, 3, `Aparece en ${use.get(c.id)} de ${meta.length} listas que registraste en Meta.`);
+  for (const [id, n] of generic) { const c = byId.get(id)!; if (zoneFor(c) === 'main') put(c, 3, `Genérica del meta: está en ${n} de ${meta.length} listas registradas.`); }
   for (const n of GENERICS) { const c = all.find((x) => x.name === n); if (c) put(c, 3, 'Genérica habitual (selección de la app, no datos de torneos).'); }
   deck.roles = Object.fromEntries(deck.main.map((id) => [id, suggestRoles(byId.get(id)!)]));
-  return { deck, picks, engine };
+  return { deck, picks, engine, real: undefined as Result | undefined };
 }
 export { directReason };

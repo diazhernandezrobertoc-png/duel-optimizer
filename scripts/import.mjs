@@ -74,7 +74,7 @@ for (const list of groups.values()) {
   }
   if (ok) { nameEs = ok.name; textEs ??= y?.text?.es?.effect; }
   const arts = [...new Set((y?.images ?? []).map((i) => i.id).filter(Boolean))];
-  const desc = [d.pendulum_effect, d.text?.en].filter(Boolean).join('\n');
+  const desc = [d.pendulum_effect?.en ?? (typeof d.pendulum_effect === 'string' ? d.pendulum_effect : undefined), d.text?.en].filter(Boolean).join('\n');
   cards.push({
     id, altIds: [...new Set([...ids.slice(1), ...arts.filter((a) => a !== id)])], konamiId: d.konami_id, metacard: y?.identifiers?.cardmarketMetacardId, name: d.name.en, nameEs, textEs, esStatus,
     esSource: esStatus === 'oficial' ? ok.url : undefined,
