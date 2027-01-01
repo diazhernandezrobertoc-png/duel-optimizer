@@ -10,7 +10,7 @@ const KNOW: [string, string, SectionId][] = [
   ['Analiza y mejora tus estrategias', 'Consistencia, probabilidades y puntos débiles.', 'opt'],
   ['Descubre interacciones entre cartas', 'Desde una carta, encuentra las que trabajan con ella.', 'combo'],
   ['Aprende y consulta reglas', 'Con jueces verificados. En preparación.', 'rules'],
-  ['Utiliza herramientas en tus duelos', 'Práctica guiada hoy; DUEL ARENA en preparación.', 'arena'],
+  ['Utiliza herramientas en tus duelos', 'DUEL ARENA en la mesa y práctica guiada antes de jugar.', 'arena'],
   ['Comparte estrategias', 'Servidores, canales y mazos compartidos.', 'community'],
   ['Descubre torneos y eventos', 'De tiendas y de DUEL OPTIMIZER. En preparación.', 'tournaments'],
 ];

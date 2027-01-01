@@ -170,3 +170,15 @@ a.big{display:flex;margin:6px 0}
 .lockmodal h2{justify-content:center;font-size:24px}.lockmodal h2::after{display:none}.lockmodal ul{text-align:left;color:var(--mute);padding-left:20px}.lockmodal .big{display:flex;margin:8px 0}.lockmodal a.big{padding:13px}
 .biglock{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;color:var(--gold);border:2px solid var(--gold);box-shadow:0 0 30px #e8c15a40}
 .page{position:fixed;inset:0;z-index:15;overflow:auto;background:var(--bg);padding:calc(16px + env(safe-area-inset-top)) 18px 60px}.page>div{max-width:680px;margin:auto}.page li{margin-bottom:6px}.page h3{color:var(--gold);margin-top:22px}.page a.inline,.auth a.inline{display:inline;background:none;border:0;padding:0;text-decoration:underline;font:inherit}
+
+/* DUEL ARENA */
+.arena h2{margin-top:4px}.duelists{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.duelist{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px;text-align:center;min-width:0}.duelist.turn{border-color:var(--gold);box-shadow:0 0 22px #e8c15a30}
+.duelist input{text-align:center;padding:8px 4px;margin:0;font-weight:700}
+.lpbig{display:block;font:italic 800 clamp(38px,13vw,84px)/1.15 Saira,Inter,sans-serif;font-variant-numeric:tabular-nums;color:#fff3c4;overflow:hidden}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:4px 0}.quick button{padding:10px 0;font-size:12px}.quick.two{grid-template-columns:1fr 1fr}
+.amount{text-align:center;margin-top:10px}
+.phases{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}.phases button{flex-direction:column;gap:0;padding:8px 4px;min-width:0;text-align:center;line-height:1.3}.phases small{font-weight:400;font-size:11px;opacity:.75}
+@media (min-width:760px){.phases{grid-template-columns:repeat(3,1fr)}}
+.diebig,.clock{display:block;text-align:center;font:italic 800 52px/1.2 Saira,Inter,sans-serif;font-variant-numeric:tabular-nums}
+.minutes{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:13px}.minutes input{width:84px;margin:0}

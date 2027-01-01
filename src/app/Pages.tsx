@@ -26,7 +26,7 @@ const BODY: Record<PageId, (i: Info) => React.ReactNode> = {
     <h3>Quién es el responsable</h3><p>{titular || 'El titular de DUEL OPTIMIZER'}. Contacto: <Contact c={contacto} />.</p>
     <h3>Qué datos se guardan</h3><ul>
       <li>Tu correo (o nombre de usuario antiguo) y una huella cifrada de la contraseña. La contraseña en sí no se envía ni se guarda.</li>
-      <li>Lo que guardas en la app: mazos, colección, lista de compra, combos, resultados anotados y tu saludo.</li>
+      <li>Lo que guardas en la app: mazos, colección, lista de compra, combos, resultados anotados, duelos de DUEL ARENA y tu saludo.</li>
       <li>En la comunidad: tu perfil, mensajes, archivos que subas y tu participación en servidores.</li>
       <li>Avisos de tu cuenta y un registro de acciones de administración (altas, cambios de estado y publicaciones).</li>
       <li>La dirección IP, para limitar intentos de acceso y altas automáticas. Esos contadores se borran pasados uno o dos días.</li>

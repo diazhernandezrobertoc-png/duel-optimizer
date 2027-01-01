@@ -112,3 +112,7 @@ Implementado: portada pública con siete áreas bloqueadas, ventana de acceso, p
 - AI Optimizer funciona con reglas y listas del meta, no con un modelo de IA.
 - Pendiente del propietario: titular y contacto público (Administración > Ajustes) y revisión legal de los textos.
 - Pendiente: borrado de cuenta desde la app y verificación de correo.
+
+## DUEL ARENA (01-01-2027)
+
+LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglamento oficial v9), dado, moneda, temporizador, contadores y duelos guardados en la nube. La partida en curso se guarda en el dispositivo.

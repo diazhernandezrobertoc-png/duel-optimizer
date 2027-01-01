@@ -10,6 +10,7 @@ import { Gate } from './Auth';
 import { Community } from './community/Community';
 import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
+import { Arena } from './Arena';
 import { Footer } from './Pages';
 import { req, type Me } from './session';
 import { useStored, Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
@@ -73,7 +74,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community'>(invited() ? 'community' : 'home');
+  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena'>(invited() ? 'community' : 'home');
   const [social, setSocial] = useState(0);
   useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
   const [ana, setAna] = useState<'play' | 'score' | 'hand' | 'combo' | 'opt'>('play');
@@ -150,7 +151,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   if (!deck) return <p className="center">{status}</p>;
   const update = (d: Deck) => setDecks((all) => all.map((x) => (x.id === d.id ? { ...d, updated: Date.now() } : x)));
   const go = (d: Dest) => {
-    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin') setTab(d);
+    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin' || d === 'arena') setTab(d);
     else if (d === 'meta' || d === 'account') { setTab('more'); setMore(d); }
     else { setTab('ana'); setAna(d); }
     window.scrollTo(0, 0);
@@ -169,7 +170,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
-      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
+      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
       <div className="counts">{(['main', 'extra', 'side'] as Zone[]).map((z) => <span key={z}>{z.toUpperCase()} <b>{deck[z].length}</b>/{D.MAX[z]}</span>)}</div></>}
     </header>
@@ -191,6 +192,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
+      {tab === 'arena' && <Arena />}
       {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
         {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}
         {ana === 'score' && <Analyzer deck={deck} byId={byId} update={update} />}
