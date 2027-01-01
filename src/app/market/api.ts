@@ -1,10 +1,10 @@
 import { req } from '../session';
-export interface PrintInfo { name: string; nameEn: string; code: string; setName: string; rarity: string; lang: string; art: string }
-export interface Print extends Omit<PrintInfo, 'name' | 'nameEn'> { id: string; cm: [string, number][]; finish: string; product: string; status: string; trust: string; source: string; sourceId: string; checked: number; notes: string; merged?: string }
-export interface Offer extends PrintInfo { id: number; card: number; print: string; edition: string; condition: number; price: number; qty: number; comment: string; featured: number; created: number; seller: string; username: string; avatar: number | null; marks: string | null }
+export interface PrintInfo { name: string; nameEn: string; code: string; setName: string; rarity: string; lang: string; art: string; image?: number | null; category?: string; shopName?: string | null }
+export interface Print extends Omit<PrintInfo, 'name' | 'nameEn' | 'image' | 'category' | 'shopName'> { id: string; cm: [string, number][]; finish: string; product: string; status: string; trust: string; source: string; sourceId: string; checked: number; notes: string; merged?: string }
+export interface Offer extends PrintInfo { id: number; card: number; print: string; edition: string; condition: number; price: number; qty: number; comment: string; featured: number; created: number; seller: string; username: string; avatar: number | null; marks: string | null; shop: number; founder?: number | null }
 export interface Item extends PrintInfo { id: number; print: string; card: number; edition: string; condition: number; qty: number; cost: number | null; notes: string; used: number; listing: { id: number; price: number; qty: number; held: number; status: string; comment: string; condition: number } | null }
-export interface Order extends PrintInfo { id: number; listing: number; kind: 'buy' | 'offer'; card: number; print: string; edition: string; condition: number; qty: number; price: number; total: number; status: string; rev: number; mine: 'buyer' | 'seller'; myTurn: boolean; sellerDone: boolean; buyerDone: boolean; other: string | null; chat: string | null; created: number; updated: number; expires: number }
-export interface Trader { username: string | null; banned: string | null; accepted: boolean; waiting: number }
+export interface Order extends PrintInfo { id: number; listing: number; kind: 'buy' | 'offer'; card: number; print: string; edition: string; condition: number; qty: number; price: number; total: number; status: string; rev: number; grp: string; shop: number; mine: 'buyer' | 'seller'; myTurn: boolean; sellerDone: boolean; buyerDone: boolean; other: string | null; chat: string | null; created: number; updated: number; expires: number }
+export interface Trader { username: string | null; banned: string | null; accepted: boolean; waiting: number; cart: number; store: string | null }
 
 export const CONDITION = ['', 'Mal', 'Regular', 'Bien', 'Perfecto'];
 export const EDITION: Record<string, string> = { '': 'Sin indicar', first: '1ª edición', unlimited: 'Ilimitada', limited: 'Limitada' };

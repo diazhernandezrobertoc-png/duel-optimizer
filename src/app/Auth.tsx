@@ -3,6 +3,7 @@ import { req, stretch, day, type Me } from './session';
 import { setUser } from './db';
 import { syncNow, startSync } from './sync';
 import { Landing } from './Landing';
+import { SellPage } from './market/Shop';
 import { Page, PAGES, type PageId } from './Pages';
 
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('do_me') ?? 'null') as Me | null; } catch { return null; } }, set: (v: Me | null) => { try { v ? localStorage.setItem('do_me', JSON.stringify(v)) : localStorage.removeItem('do_me'); } catch {} } };
@@ -109,7 +110,7 @@ export function Gate({ children }: { children: (me: Me, reload: () => void) => R
   let view: React.ReactNode;
   if (offline && !me) view = <div className="auth"><div className="box"><Logo /><p>No hay conexión con el servidor.</p><button className="gold big" onClick={load}>Reintentar</button></div></div>;
   else if (me === undefined) view = <div className="auth"><div className="box"><Logo /></div></div>;
-  else if (!me) view = base.current === 'entrar' || base.current === 'registro' ? <Login key={base.current} start={base.current === 'registro'} onDone={load} /> : <Landing />;
+  else if (!me) view = base.current === 'entrar' || base.current === 'registro' ? <Login key={base.current} start={base.current === 'registro'} onDone={load} /> : base.current === 'tiendas' ? <div className="auth sellwrap"><div className="box"><a className="back" href="#/">← Volver a la portada</a><Logo /><SellPage login cta={() => { try { sessionStorage.setItem('do_tienda', '1'); } catch { /* sin almacenamiento */ } location.hash = '#/registro'; }} /></div></div> : <Landing />;
   else if (me.user.state !== 'active') view = <Blocked me={me} reload={load} />;
   else view = <React.Fragment key={me.user.id}>{children(me, load)}</React.Fragment>;
   return <>{view}{page}</>;

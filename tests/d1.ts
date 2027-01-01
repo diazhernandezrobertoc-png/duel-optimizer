@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 export function d1() {
   const db = new DatabaseSync(':memory:');
-  for (const f of ['server/schema.sql', 'server/community.sql', 'server/market.sql']) db.exec(readFileSync(f, 'utf8'));
+  for (const f of ['server/schema.sql', 'server/community.sql', 'server/market.sql', 'server/tiendas.sql']) db.exec(readFileSync(f, 'utf8'));
   const stats = { queries: 0 };
   const DB = {
     prepare: (sql: string) => {

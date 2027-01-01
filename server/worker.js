@@ -1,6 +1,7 @@
 // Worker independiente "duel-optimizer": archivos, imágenes, cuentas con aprobación, administración y Claude.
 import { community, Hub } from './community.js';
 import { market, forget } from './market.js';
+import { shopAdmin, program } from './shop.js';
 export { Hub };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
@@ -119,6 +120,7 @@ const KINDS = { judge: 'Juez', store: 'Tienda', creator: 'Creador de contenido',
 const BADGE = 'kind, status, about, created, decided, reason';
 async function askBadge(env, me, b) {
   if (!Object.hasOwn(KINDS, b.kind)) return fail(400, 'Modalidad no válida.');
+  if (b.kind === 'store' && !b.cancel) return fail(400, 'La cuenta de tienda se solicita en Mercado > Vender como tienda.');
   const old = await one(env, 'select status from badges where user_id = ? and kind = ?', me.id, b.kind);
   if (b.cancel) {
     if (old?.status !== 'pending') return fail(409, 'No hay ninguna solicitud pendiente.');
@@ -138,6 +140,7 @@ async function askBadge(env, me, b) {
 async function decideBadge(env, me, b) {
   const status = { verify: 'verified', reject: 'rejected', revoke: 'revoked' }[b.action], reason = String(b.reason ?? '').trim().slice(0, 300);
   if (!status || !Object.hasOwn(KINDS, b.kind)) return fail(400, 'Datos no válidos.');
+  if (b.kind === 'store') return fail(400, 'Las tiendas se gestionan en Administración > Tiendas.');
   const u = await one(env, 'select id, name from users where id = ?', String(b.user));
   const old = u && await one(env, 'select status from badges where user_id = ? and kind = ?', u.id, b.kind);
   if (!old) return fail(404, 'No existe esa solicitud.');
@@ -279,6 +282,7 @@ async function api(request, env, path) {
 
   // Lo que la pantalla de acceso necesita saber antes de iniciar sesión.
   if (path === '/api/config' && method === 'GET') return json({ turnstile: env.TURNSTILE_SITEKEY ?? '', registro: (await setting(env, 'registro', '1')) === '1', titular: await setting(env, 'titular', ''), contacto: await setting(env, 'contacto', '') });
+  if (path === '/api/tiendas' && method === 'GET') return json(await program(env));
   if (path === '/api/news' && method === 'GET') return json({ news: await published(env, 30) });
 
   if ((path === '/api/register' || path === '/api/login') && method === 'POST') {
@@ -415,6 +419,7 @@ async function api(request, env, path) {
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
   if (path.startsWith('/api/admin/')) {
     if (!staff) return fail(403, 'Sin permiso.');
+    if (path === '/api/admin/shops' || path === '/api/admin/shops/config') return owner ? shopAdmin(request, env, me, { allow, notify, log }, path.endsWith('config')) : fail(403, 'Solo el propietario.');
     if (path.startsWith('/api/admin/market/')) return market(request, env, me, { allow, notify, log }, true);
     if (path === '/api/admin/users' && method === 'GET') {
       const users = await many(env, 'select * from users order by created desc limit 500');
@@ -432,7 +437,7 @@ async function api(request, env, path) {
     if (path === '/api/admin/badges') {
       if (!owner) return fail(403, 'Solo el propietario.');
       if (method === 'POST') return decideBadge(env, me, await body());
-      return json({ badges: await many(env, "select b.user_id as user, u.name as email, b.kind, b.status, b.about, b.created, b.decided, b.reason from badges b join users u on u.id = b.user_id order by b.status = 'pending' desc, b.created desc limit 300") });
+      return json({ badges: await many(env, "select b.user_id as user, u.name as email, b.kind, b.status, b.about, b.created, b.decided, b.reason from badges b join users u on u.id = b.user_id where b.kind <> 'store' order by b.status = 'pending' desc, b.created desc limit 300") });
     }
     if (path === '/api/admin/news') {
       if (method === 'GET') return json({ categories: CATEGORIES, news: await many(env, 'select id, ts, title, body, category, link, image, draft, publish_at, retire_at, pinned from news order by id desc limit 200') });
@@ -505,6 +510,7 @@ async function handle(request, env) {
     const m = path.match(/^\/img\/(\d{1,10})\.jpg$/);
     if (m) return await image(env, Number(m[1]));
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('No permitido', { status: 405 });
+    if (path === '/tiendas') return new Response(null, { status: 302, headers: { location: '/#/tiendas' } });
     if (path === '/market' || path === '/mercado') return new Response(null, { status: 302, headers: { location: '/#/mercado' } });
     const file = path === '/' ? '/index.html' : path;
     if (!/^\/(data\/)?[\w.-]+$/.test(file)) return new Response('No encontrado', { status: 404 });

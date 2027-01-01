@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { check, columns, csv, indexer, joinSame, money, printId, read, recognise, safeCell, xlsx } from '../src/core/importar';
+const cat = JSON.parse(readFileSync('public/data/catalog.json', 'utf8')), cards: any[] = cat.cards.map((c: any) => ({ ...c, archetypes: c.archetypes ?? [], sets: c.sets.map(([lang, code, s, r, cm]: any) => ({ lang, code: code ?? '', name: cat.setNames[s], rarity: cat.rarities[r], cm: cm ?? [] })) })), ix = indexer(cards);
+const buf = (s: string | Uint8Array) => { const b = typeof s === 'string' ? new TextEncoder().encode(s) : s; return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer; };
+test('el identificador calculado aquí es el del catálogo comercial', () => { let n = 0; for (const c of cards) if (c.id % 97 === 0) { const real = new Set(JSON.parse(readFileSync(`public/data/p-${c.id % 512}.json`, 'utf8')).cards[c.id].p.map((p: any) => p[0])); for (const s of c.sets) { assert.ok(real.has(printId(c.id, s.lang, s.code, s.rarity, s.name)), c.name + s.code); n++; } } assert.ok(n > 500); });
+test('CSV: separadores, comillas, acentos antiguos y límites', async () => {
+  assert.deepEqual(csv('a;b\n"x;1";"di ""hola"""\n\n'), [['a', 'b'], ['x;1', 'di "hola"']]); assert.deepEqual(csv('\ufeffa,b\r\n1,2'), [['a', 'b'], ['1', '2']]); assert.deepEqual(await read('x.csv', buf(new Uint8Array([0x43, 0xf3, 0x64]))), [['Cód']]);
+  assert.throws(() => csv('a\n'.repeat(1003)), /más de 1000/); await assert.rejects(read('x.csv', buf(new Uint8Array([1, 0, 2, 0])))); await assert.rejects(read('x.xls', buf(new Uint8Array([0xd0, 0xcf, 1, 1]))), /antiguo/); await assert.rejects(read('x.xlsx', buf(new Uint8Array([0x50, 0x4b, 3, 4, ...Array(50).fill(0)]))), /dañado/); await assert.rejects(read('x', new ArrayBuffer(6e6)), /5 MB/);
+});
+test('precios: formatos habituales; lo dudoso no se adivina', () => { for (const [s, n] of [['3,50', 350], ['3.5 €', 350], ['1.234,50', 123450], ['1,234.50', 123450], ['12', 1200], ['0,05 EUR', 5]] as [string, number][]) assert.equal(money(s), n, s); for (const s of ['1.234', 'gratis', '-3', '=1+1', '3,505', '']) assert.ok(Number.isNaN(money(s)), s); });
+test('columnas: se reconocen en español e inglés', () => { assert.deepEqual(columns(['Nombre de la carta', 'Código', 'Rareza', 'Cantidad', 'Precio (€)', 'Estado']), { name: 0, code: 1, rarity: 2, qty: 3, price: 4, condition: 5 }); assert.deepEqual(columns(['Card Name', 'Set Code', 'Set Name', 'Quantity', 'Price', 'Language', 'Edition']), { name: 0, code: 1, set: 2, qty: 3, price: 4, lang: 5, edition: 6 }); });
+test('reconocimiento: exacto, pendiente, inexistente y repetido, sin inventar', () => {
+  const dm = cards.find((c) => c.id === 46986414), count = new Map<string, number>(); for (const s of dm.sets) count.set(s.code, (count.get(s.code) ?? 0) + 1); const one = dm.sets.find((s: any) => s.code && count.get(s.code) === 1), many = dm.sets.find((s: any) => s.code && count.get(s.code)! > 1);
+  const col = { code: 0, name: 1, rarity: 2, qty: 3, price: 4, condition: 5 }, R = recognise([[one.code.toLowerCase(), '', '', '3', '2,50', 'NM'], [many.code, '', '', '1', '1', ''], [many.code, '', many.rarity, '1', '1', ''], ['XXXX-SP999', '', '', '1', '1', ''], [one.code, '', '', '2', '2,50', 'Perfecto'], [one.code, 'Kuriboh', '', '1', '1', ''], [one.code, '', '', 'dos', '1', 'LP'], ['', 'Mago Oscuro', '', '1', '1', ''], [one.code, '', 'Inventada', '1', '9', '']], col, ix, { condition: 4, price: true });
+  assert.equal(R[0].problem, ''); assert.equal(R[0].choice!.card, 46986414); assert.equal(R[0].price, 250); assert.equal(R[0].row, 2); assert.equal(R[1].problem, 'print'); assert.ok(R[1].options.length > 1); assert.equal(R[2].problem, ''); assert.equal(R[3].problem, 'print'); assert.equal(R[3].options.length, 0); assert.equal(R[4].problem, 'same');
+  assert.equal(R[5].problem, 'print'); assert.ok(R[5].notes[0].includes('nombre')); assert.equal(R[6].problem, 'qty'); assert.equal(R[7].problem, 'print'); assert.ok(R[7].options.length > 10); assert.equal(R[8].problem, 'print'); assert.ok(R[8].notes[0].includes('rareza'));
+  const j = joinSame(R, true); assert.equal(j.length, 8); assert.equal(j[0].qty, 5); R[1].choice = R[1].options[0]; assert.equal(check(R, true)[1].problem === 'print', false);
+});
+test('Excel real: textos, decimales, acentos y una bomba de compresión', async (t) => {
+  const dir = mkdtempSync(tmpdir() + '/x-'), py = (code: string) => execFileSync('python3', ['-c', code]); try { py('import openpyxl'); } catch { return t.skip('sin openpyxl'); }
+  py(`import openpyxl\nw=openpyxl.Workbook();s=w.active\ns.append(['Código','Nombre','Cantidad','Precio']);s.append(['DUAD-SP059','Ñandú & <b>',3,2.5]);s.append([None,None,None,None]);s.append(['A',None,1,1.005]);s.append(['=1+1','x',1,1])\nw.create_sheet('otra').append(['no']);w.save('${dir}/a.xlsx')\nimport zipfile\nz=zipfile.ZipFile('${dir}/b.xlsx','w',zipfile.ZIP_DEFLATED);z.writestr('xl/worksheets/sheet1.xml',' '*40000000);z.close()`);
+  assert.deepEqual((await xlsx(buf(readFileSync(dir + '/a.xlsx')))).slice(0, 3), [['Código', 'Nombre', 'Cantidad', 'Precio'], ['DUAD-SP059', 'Ñandú & <b>', '3', '2.50'], ['A', '', '1', '1.00']]); await assert.rejects(xlsx(buf(readFileSync(dir + '/b.xlsx'))), /demasiado/); assert.ok(existsSync(dir));
+});
+test('lo exportado no lleva fórmulas', () => { assert.equal(safeCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"'); assert.equal(safeCell('Mago'), '"Mago"'); });

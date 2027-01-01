@@ -25,13 +25,13 @@ test('modalidades: se piden, solo las concede el propietario y no dan permisos d
   const about = 'Soy juez de nivel 1, se puede comprobar en mi tienda';
   for (const kind of ['admin', 'owner', 'toString', '']) assert.equal((await call('/api/badges', u.c, { kind, about })).s, 400);
   assert.equal((await call('/api/badges', u.c, { kind: 'judge', about, status: 'verified' })).s, 200); assert.equal((await call('/api/me', u.c)).j.badges[0].status, 'pending');
-  assert.equal((await call('/api/badges', u.c, { kind: 'judge', about })).s, 409); assert.equal((await call('/api/badges', u.c, { kind: 'store', about })).s, 200);
+  assert.equal((await call('/api/badges', u.c, { kind: 'judge', about })).s, 409); assert.equal((await call('/api/badges', u.c, { kind: 'store', about })).s, 400, 'las tiendas tienen su propia solicitud'); assert.equal((await call('/api/badges', u.c, { kind: 'creator', about })).s, 200);
   for (const c of [u.c, a.c]) { assert.equal((await call('/api/admin/badges', c, { user: u.id, kind: 'judge', action: 'verify' })).s, 403); assert.equal((await call('/api/admin/badges', c)).s, 403); }
   assert.equal((await call('/api/admin/badges', o.c)).j.badges.length, 2);
-  assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'judge', action: 'verify' })).s, 200); assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'store', action: 'reject' })).s, 400);
-  assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'store', action: 'reject', reason: 'Falta la web' })).s, 200);
-  const me = (await call('/api/me', u.c)).j; assert.equal(me.user.role, 'user'); assert.deepEqual(me.badges.map((b: any) => [b.kind, b.status]).sort(), [['judge', 'verified'], ['store', 'rejected']]);
-  assert.equal((await call('/api/admin/users', u.c)).s, 403); assert.equal((await call('/api/badges', u.c, { kind: 'store', about })).s, 200);
+  assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'judge', action: 'verify' })).s, 200); assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'creator', action: 'reject' })).s, 400);
+  assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'creator', action: 'reject', reason: 'Falta la web' })).s, 200);
+  const me = (await call('/api/me', u.c)).j; assert.equal(me.user.role, 'user'); assert.deepEqual(me.badges.map((b: any) => [b.kind, b.status]).sort(), [['creator', 'rejected'], ['judge', 'verified']]);
+  assert.equal((await call('/api/admin/users', u.c)).s, 403); assert.equal((await call('/api/badges', u.c, { kind: 'creator', about })).s, 200);
   assert.equal((await call('/api/admin/badges', o.c, { user: u.id, kind: 'judge', action: 'revoke', reason: 'Caducada' })).s, 200);
 });
 test('borrar la cuenta: solo la propia, con contraseña, y no queda nada personal', async () => {

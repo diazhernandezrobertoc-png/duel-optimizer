@@ -15,31 +15,31 @@ async function mirror(items: Item[]) {
   return old;
 }
 
-export function Sell({ item, trader, reload, done }: { item: Item; trader: Trader; reload: () => void; done: () => void }) {
+export function Sell({ item, trader, reload, done, shop }: { shop?: boolean; item: Item; trader: Trader; reload: () => void; done: () => void }) {
   const l = item.listing, free = item.qty - item.used + (l?.qty ?? 0);
   const [price, setPrice] = useState(l ? fmt(l.price) : ''), [qty, setQty] = useState(l?.qty || 1), [cond, setCond] = useState(l?.condition ?? item.condition), [comment, setComment] = useState(l?.comment ?? ''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   if (!trader.username || !trader.accepted || trader.banned) return <Setup trader={trader} reload={reload} />;
   const save = async () => { const c = cents(price); if (!(c > 0)) return setMsg('Escribe un precio, por ejemplo 3,50.'); setBusy(true);
-    const r = await post(l ? 'listings/' + l.id : 'listings', { item: item.id, price: c, qty, condition: cond, comment }); setBusy(false); if (r.ok) done(); else setMsg(r.error); };
+    const r = await post(l ? 'listings/' + l.id : shop ? 'shop/publish' : 'listings', { item: item.id, price: c, qty, condition: cond, comment }); setBusy(false); if (r.ok) done(); else setMsg(r.error); };
   return <div className="sellbox"><Money label="Precio por unidad" value={price} onChange={setPrice} />
     <div className="line2"><span>Cantidad a la venta<small>Tienes {item.qty}; libres {free}</small></span><Stepper label="cantidad a la venta" value={qty} max={Math.max(1, free)} onChange={setQty} /></div>
-    <span className="lbl">Estado</span><Condition value={cond} onChange={setCond} />
+    {item.card > 0 && <><span className="lbl">Estado</span><Condition value={cond} onChange={setCond} /></>}
     <label>Comentario (opcional)<textarea maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)} /></label>
     {msg && <p role="alert" className="warn">{msg}</p>}<button className="gold big" disabled={busy || free < 1} onClick={save}>{l ? 'Guardar anuncio' : 'Publicar anuncio'}</button></div>;
 }
 
-function AddCard({ card, done, close }: { card: Card; done: (m: string) => void; close: () => void }) {
+export function AddCard({ card, done, close, shop }: { shop?: boolean; card: Card; done: (m: string) => void; close: () => void }) {
   const [p, setP] = useState<Print>(), [edition, setEdition] = useState(''), [cond, setCond] = useState(4), [qty, setQty] = useState(1), [cost, setCost] = useState(''), [notes, setNotes] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const save = async () => { const c = cost.trim() ? cents(cost) : null; if (Number.isNaN(c)) return setMsg('El precio de compra no es válido.'); setBusy(true);
-    const r = await post('collection', { add: [{ print: p!.id, edition, condition: cond, qty, cost: c, notes }] }); setBusy(false); if (r.ok) done(`Añadida: ${qty} × ${displayName(card)}.`); else setMsg(r.error); };
+    const r = await post(shop ? 'shop/stock' : 'collection', { add: [{ print: p!.id, edition, condition: cond, qty, cost: c, notes }] }); setBusy(false); if (r.ok) done(`Añadida: ${qty} × ${displayName(card)}.`); else setMsg(r.error); };
   return <section className="panel"><div className="sheethead"><button className="backbtn" aria-label="Cancelar" onClick={close}>‹</button><h3>{displayName(card)}</h3></div>
     {!p ? <><p className="mute">Elige la versión exacta que tienes.</p><PrintList card={card.id} onPick={setP} /></> : <>
       <div className="line2"><Specs p={{ ...p, name: '', nameEn: '' }} /><button onClick={() => setP(undefined)}>Cambiar</button></div>
-      <div className="line2"><span>Cantidad</span><Stepper label="cantidad" value={qty} max={999} onChange={setQty} /></div>
+      <div className="line2"><span>Cantidad</span><Stepper label="cantidad" value={qty} max={shop ? 9999 : 999} onChange={setQty} /></div>
       <span className="lbl">Estado</span><Condition value={cond} onChange={setCond} />
       <label>Edición<select value={edition} onChange={(e) => setEdition(e.target.value)}>{Object.entries(EDITION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
       <details><summary>Precio de compra y notas privadas</summary><Money label="Lo que te costó cada una (opcional)" value={cost} onChange={setCost} /><label>Notas (solo las ves tú)<textarea maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></label></details>
-      {msg && <p role="alert" className="warn">{msg}</p>}<button className="gold big" disabled={busy} onClick={save}>Añadir a mi colección</button></>}</section>;
+      {msg && <p role="alert" className="warn">{msg}</p>}<button className="gold big" disabled={busy} onClick={save}>{shop ? 'Añadir al inventario' : 'Añadir a mi colección'}</button></>}</section>;
 }
 
 /** Botón para apuntar una carta desde su propia ficha, sin ir a la colección. */
@@ -53,20 +53,20 @@ export function AddToCollection({ card }: { card: Card }) {
     {msg && <p role="status" className="notice ok">{msg}</p>}{!open && have > 0 && <p className="mute">Tienes {have} en tu colección.</p>}</div>;
 }
 
-function Row({ i, trader, reload, say }: { i: Item; trader: Trader; reload: () => void; say: (m: string) => void }) {
+export function Row({ i, trader, reload, say, shop }: { shop?: boolean; i: Item; trader: Trader; reload: () => void; say: (m: string) => void }) {
   const [open, setOpen] = useState<'' | 'sell' | 'edit'>(''), [cond, setCond] = useState(i.condition), [edition, setEdition] = useState(i.edition), [cost, setCost] = useState(fmt(i.cost)), [notes, setNotes] = useState(i.notes), l = i.listing;
-  const edit = async (b: object, m?: string) => { const r = await post('collection/' + i.id, b); say(r.ok ? m ?? '' : r.error); reload(); };
+  const edit = async (b: object, m?: string) => { const r = await post((shop ? 'shop/stock/' : 'collection/') + i.id, b); say(r.ok ? m ?? '' : r.error); reload(); };
   const ad = async (action: string) => { const r = await post('listings/' + l!.id, { action }); say(r.ok ? '' : r.error); reload(); };
-  return <div className="version"><div className="line2"><Specs p={i} edition={i.edition} condition={i.condition} /><div className="stepper"><button aria-label="Una menos" disabled={i.qty <= 1} onClick={() => edit({ qty: i.qty - 1 })}>−</button><output aria-label="Copias">{i.qty}</output><button aria-label="Una más" disabled={i.qty >= 999} onClick={() => edit({ qty: i.qty + 1 })}>+</button></div></div>
-    {l && <p className="adline"><b>{l.status === 'blocked' ? 'Retirado por la administración' : l.status === 'paused' ? 'En pausa' : l.qty ? 'A la venta' : 'Todo reservado'}</b> · {l.qty} a {euro(l.price)}{l.held ? ` · ${l.held} reservada(s)` : ''} · {i.qty - i.used} para ti</p>}
+  return <div className="version"><div className="line2"><Specs p={i} edition={i.edition} condition={i.card ? i.condition : undefined} />{shop && i.qty > 0 ? <Stepper label="unidades" value={i.qty} max={9999} onChange={(n) => edit({ qty: n })} /> : <div className="stepper"><button aria-label="Una menos" disabled={i.qty <= 1} onClick={() => edit({ qty: i.qty - 1 })}>−</button><output aria-label="Copias">{i.qty}</output><button aria-label="Una más" disabled={i.qty >= 999} onClick={() => edit({ qty: i.qty + 1 })}>+</button></div>}</div>
+    {l && <p className="adline"><b>{l.status === 'blocked' ? 'Retirado por la administración' : l.status === 'paused' ? 'En pausa' : l.qty ? 'A la venta' : 'Todo reservado'}</b> · {l.qty} a {euro(l.price)}{l.held ? ` · ${l.held} reservada(s)` : ''} · {i.qty - i.used} {shop ? 'sin publicar' : 'para ti'}</p>}
     {!l && !!i.used && <p className="adline">{i.used} reservada(s) en una operación</p>}
     <div className="row wrap">{(!l || l.status !== 'blocked') && <button className={l ? '' : 'gold'} aria-expanded={open === 'sell'} onClick={() => setOpen(open === 'sell' ? '' : 'sell')}>{l ? 'Cambiar anuncio' : 'Poner a la venta'}</button>}
-      {l && l.status === 'active' && <button onClick={() => ad('pause')}>Pausar</button>}{l && l.status === 'paused' && <button onClick={() => ad('resume')}>Reanudar</button>}{l && l.status !== 'blocked' && <button className="danger" onClick={() => confirm('¿Quitar este anuncio? La carta sigue en tu colección.') && ad('remove')}>Quitar anuncio</button>}
+      {l && l.status === 'active' && <button onClick={() => ad('pause')}>Pausar</button>}{l && l.status === 'paused' && <button onClick={() => ad('resume')}>Reanudar</button>}{l && l.status !== 'blocked' && <button className="danger" onClick={() => confirm(shop ? '¿Retirar este anuncio? Sigue en tu inventario.' : '¿Quitar este anuncio? La carta sigue en tu colección.') && ad('remove')}>Quitar anuncio</button>}
       <button onClick={() => setOpen(open === 'edit' ? '' : 'edit')}>Editar</button></div>
-    {open === 'sell' && <Sell item={i} trader={trader} reload={reload} done={() => { setOpen(''); say(l ? 'Anuncio guardado.' : 'Anuncio publicado.'); reload(); }} />}
-    {open === 'edit' && <div className="sellbox"><span className="lbl">Estado</span><Condition value={cond} onChange={setCond} /><label>Edición<select value={edition} onChange={(e) => setEdition(e.target.value)}>{Object.entries(EDITION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+    {open === 'sell' && <Sell shop={shop} item={i} trader={trader} reload={reload} done={() => { setOpen(''); say(l ? 'Anuncio guardado.' : 'Anuncio publicado.'); reload(); }} />}
+    {open === 'edit' && <div className="sellbox">{i.card > 0 && <><span className="lbl">Estado</span><Condition value={cond} onChange={setCond} /><label>Edición<select value={edition} onChange={(e) => setEdition(e.target.value)}>{Object.entries(EDITION).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></>}
       <Money label="Lo que te costó cada una" value={cost} onChange={setCost} /><label>Notas privadas<textarea maxLength={300} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
-      <div className="row wrap"><button className="gold" onClick={() => { const c = cost.trim() ? cents(cost) : null; if (Number.isNaN(c)) return say('El precio no es válido.'); edit({ condition: cond, edition, cost: c, notes }, 'Guardado.'); setOpen(''); }}>Guardar</button><button className="danger" onClick={() => confirm('¿Quitar esta versión de tu colección?') && edit({ remove: true }, 'Quitada de tu colección.')}>Quitar de mi colección</button></div></div>}</div>;
+      <div className="row wrap"><button className="gold" onClick={() => { const c = cost.trim() ? cents(cost) : null; if (Number.isNaN(c)) return say('El precio no es válido.'); edit({ condition: cond, edition, cost: c, notes }, 'Guardado.'); setOpen(''); }}>Guardar</button><button className="danger" onClick={() => confirm(shop ? '¿Retirar todas las unidades del inventario?' : '¿Quitar esta versión de tu colección?') && edit({ remove: true }, shop ? 'Retirada del inventario.' : 'Quitada de tu colección.')}>{shop ? 'Retirar del inventario' : 'Quitar de mi colección'}</button></div></div>}</div>;
 }
 
 export function Mine({ cards, byId, deck, onBuy, trader, reloadTrader }: { cards: Card[]; byId: Map<number, Card>; deck: Deck; onBuy: (l: Omit<Buy, 'key' | 'done'>[]) => void; trader: Trader; reloadTrader: () => void }) {

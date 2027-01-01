@@ -492,6 +492,8 @@ async function route(request, env, me, url) {
       ['all', 'shared', 'none'].includes(body.dms) ? body.dms : 'shared', body.presence === false ? 0 : 1, JSON.stringify(body.notify ?? {}).slice(0, 500));
     return json({ ok: true });
   }
+  // Las imágenes públicas (tiendas, productos, avatares) se ven sin haber creado el perfil.
+  const pic = method === 'GET' && path.match(/^files\/(\d+)$/); if (pic && (await one(env, "select 1 as x from c_files where id = ? and place = 'public'", Number(pic[1])))) return download(env, me, Number(pic[1]));
   if (!(await one(env, 'select 1 as x from c_profiles where user_id = ?', me.id))) fail(409, 'Crea primero tu perfil.');
 
   let m;

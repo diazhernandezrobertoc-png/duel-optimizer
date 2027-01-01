@@ -143,3 +143,12 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - **Probado**: 16 pruebas de servidor con visitante, usuario, vendedor, juez, tienda con dos modalidades, administrador y propietario; 400 acciones al azar sin descuadres; venta completa en la interfaz móvil simulada. Sin probar: iPhone real y uso con muchas personas.
 - **No hace**: pagos, envíos, fotos de la copia, valoraciones, precios de referencia, filtro por acabado (no hay dato), ni idiomas distintos de español e inglés salvo que se añadan a mano.
 - Regenerar tras actualizar el catálogo: `node scripts/impresiones.mjs`. Instalar tablas: `server/market.sql`.
+
+## Carrito y tiendas (1-1-2027)
+- **Carrito** (`m_cart`): hasta 100 artículos de varios vendedores. Un pedido por vendedor (máx. 30 artículos), creado en un solo lote: o entran todos o ninguno. Avisa si cambió el precio o faltan unidades. No reserva: se reserva al aceptar. El pedido se acepta, rechaza, cancela o confirma entero, o artículo a artículo.
+- **Tiendas** (`server/shop.js`, `server/tiendas.sql`): solicitud desde la cuenta normal → pendiente → aprobar, pedir información o rechazar → panel. Solo decide el propietario; se comprueba en el servidor en cada petición y queda en el registro. Suspender oculta los anuncios y cancela las solicitudes sin responder.
+- **Inventario propio**: `m_collection` con clave `id#t`, separado de la colección privada. Los movimientos los anotan disparadores de la base de datos. «Comprobar inventario» compara unidades y reservas.
+- **Productos sellados y accesorios** con foto (solo tiendas), **escaparate**, visitas (una por persona y día, sin guardar quién) y anuncios de eventos (hace falta también la modalidad de organizador).
+- **Importación** CSV y .xlsx (`src/core/importar.ts`): se lee en el dispositivo, se revisa y el servidor valida cada fila. 1.000 filas por archivo, 2.000 por tienda y día y 3.000 por día entre todas, porque el límite gratuito de escritura de Cloudflare se comparte con el resto de la cuenta. No importa productos sellados ni se conecta con programas de tienda.
+- **Comisiones**: preparadas por tipo de vendedor (`s_plans`, `m_orders.channel`, `fee`) al 0 %; la base de datos impide activarlas. No hay código de cobro.
+- **Probado**: 23 pruebas nuevas y un recorrido completo en móvil simulado (`tests/e2e-tiendas.cjs`). Sin probar: iPhone real, archivos reales de tiendas y muchas personas a la vez.

@@ -7,16 +7,22 @@ import { ProfileForm } from '../community/Community';
 import { CONDITION, EDITION, LANG, art, cents, euro, fmt, get, post, rarity, type Offer, type Print, type PrintInfo, type Trader } from './api';
 
 export const Marks = ({ marks }: { marks: string | null }) => <>{marks?.split(',').map((k) => <span className="tag verified" key={k}>✓ {KINDS[k as Kind] ?? k}</span>)}</>;
-export const Specs = ({ p, edition, condition }: { p: PrintInfo; edition?: string; condition?: number }) => <span className="specs"><em>{rarity(p.rarity)}</em><span>{p.code || 'sin código'} · {LANG[p.lang] ?? p.lang}{edition ? ' · ' + EDITION[edition] : ''}</span><span>{p.setName}</span>{p.art && <span>{p.art}</span>}{condition ? <i className={'cond c' + condition}>{CONDITION[condition]}</i> : null}</span>;
+/** Foto de la carta, del producto o, si no hay, su categoría. */
+export const Pic = ({ o }: { o: { card: number; name: string; image?: number | null; category?: string } }) => (o.card ? <Img id={o.card} name={o.name} /> : <span className="art prod">{o.image ? <img src={`api/c/files/${o.image}`} alt={o.name} loading="lazy" /> : o.category}</span>);
+export const ShopMark = ({ o }: { o: { shopName?: string | null; founder?: number | null } }) => (o.shopName ? <span className="tag verified">✓ Tienda{o.founder ? ' ★' : ''}</span> : null);
+export const Specs = ({ p, edition, condition }: { p: PrintInfo; edition?: string; condition?: number }) => p.category ? <span className="specs"><em>{p.category}</em></span> : <span className="specs"><em>{rarity(p.rarity)}</em><span>{p.code || 'sin código'} · {LANG[p.lang] ?? p.lang}{edition ? ' · ' + EDITION[edition] : ''}</span><span>{p.setName}</span>{p.art && <span>{p.art}</span>}{condition ? <i className={'cond c' + condition}>{CONDITION[condition]}</i> : null}</span>;
 export const Condition = ({ value, onChange }: { value: number; onChange: (n: number) => void }) => <div className="conds" role="group" aria-label="Estado de conservación">{[1, 2, 3, 4].map((n) => <button type="button" key={n} className={value === n ? 'on' : ''} aria-pressed={value === n} onClick={() => onChange(n)}>{CONDITION[n]}</button>)}</div>;
 export function Stepper({ value, max, onChange, label }: { value: number; max: number; onChange: (n: number) => void; label: string }) {
+  const [t, setT] = useState(String(value)); useEffect(() => setT(String(value)), [value]);
+  const set = () => { const n = Math.min(max, Math.max(1, parseInt(t, 10) || value)); setT(String(n)); if (n !== value) onChange(n); };
+  if (max > 999) return <div className="stepper"><button type="button" aria-label={'Menos ' + label} disabled={value <= 1} onClick={() => onChange(value - 1)}>−</button><input inputMode="numeric" aria-label={label} value={t} onChange={(e) => setT(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={set} /><button type="button" aria-label={'Más ' + label} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button></div>;
   return <div className="stepper"><button type="button" aria-label={'Menos ' + label} disabled={value <= 1} onClick={() => onChange(value - 1)}>−</button><output aria-label={label}>{value}</output><button type="button" aria-label={'Más ' + label} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button></div>;
 }
 export const Money = ({ label, value, onChange }: { label: string; value: string; onChange: (s: string) => void }) => <label>{label}<span className="money"><input inputMode="decimal" aria-label={label} placeholder="0,00" value={value} onChange={(e) => onChange(e.target.value)} /><b>€</b></span></label>;
 
 /** Tarjeta de un anuncio. */
-export const OfferTile = ({ o, open }: { o: Offer; open: () => void }) => <button className="offer" onClick={open}><Img id={o.card} name={o.name} />
-  <b className="price">{euro(o.price)}</b><strong>{o.name}</strong><Specs p={o} edition={o.edition} condition={o.condition} /><small>{o.qty} disp. · {o.username}</small></button>;
+export const OfferTile = ({ o, open }: { o: Offer; open: () => void }) => <button className="offer" onClick={open}><Pic o={o} />
+  <b className="price">{euro(o.price)}</b><strong>{o.name}</strong><Specs p={o} edition={o.edition} condition={o.card ? o.condition : undefined} /><small>{o.qty} disp. · {o.shopName ?? o.username}</small><ShopMark o={o} /></button>;
 
 /** Lo que falta para poder comprar o vender: perfil central y normas. */
 export function Setup({ trader, reload }: { trader: Trader; reload: () => void }) {

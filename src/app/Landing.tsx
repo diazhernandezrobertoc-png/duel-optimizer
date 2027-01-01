@@ -78,6 +78,8 @@ export function Landing() {
       <a className="gold big" href="#/registro">Crear cuenta para entrar en la comunidad</a>
     </section>
 
+    <section id="tiendas"><div className="panel shopline"><div><h2>¿Tienes una tienda?</h2><p>Abre tu escaparate en el Mercado. Alta gratuita y 0 % de comisión durante el lanzamiento.</p></div><a className="gold big" href="#/tiendas">Vende con DUEL OPTIMIZER</a></div></section>
+
     <section id="novedades"><h2>Novedades</h2>
       {cats.length > 1 && <div className="chips"><button className={cat ? '' : 'on'} onClick={() => setCat('')}>Todas</button>{cats.map((c) => <button key={c} className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</div>}
       {news === undefined ? <p className="mute">Cargando…</p> : news.length ? <div className="newsgrid">{news.filter((n) => !cat || n.category === cat).map((n) => <NewsCard key={n.id} n={n} />)}</div> : <p className="mute">Todavía no hay publicaciones.</p>}

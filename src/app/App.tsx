@@ -68,7 +68,9 @@ function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck
 /** Un enlace de invitación se recuerda hasta que la cuenta pueda entrar. */
 const invited = () => { try { return !!localStorage.getItem('duel-invite'); } catch { return false; } };
 try { const code = new URLSearchParams(location.search).get('invite'); if (code) { localStorage.setItem('duel-invite', code); history.replaceState(null, '', location.pathname); } } catch { /* sin almacenamiento */ }
-const toMarket = /^#\/(mercado|market)$/.test(location.hash);
+/** Entrada directa al Mercado, a la página de tiendas o a la solicitud que se empezó antes de registrarse. */
+const wantsShop = () => { try { return location.hash === '#/tiendas' || sessionStorage.getItem('do_tienda') === '1'; } catch { return location.hash === '#/tiendas'; } };
+const toMarket = () => /^#\/(mercado|market)$/.test(location.hash) || wantsShop();
 function Social(props: Omit<React.ComponentProps<typeof Community>, 'combos'>) {
   const [combos] = useStored<Combo[]>('combos', []);
   return <Community {...props} combos={combos} />;
@@ -80,8 +82,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTabNow] = useState<Tab>(toMarket ? 'market' : invited() ? 'community' : 'home');
-  const [shop, setShop] = useState<MarketView>(), [room, setRoom] = useState(''), inner = useRef<() => boolean>(undefined);
+  const [tab, setTabNow] = useState<Tab>(toMarket() ? 'market' : invited() ? 'community' : 'home');
+  const [shop, setShop] = useState<MarketView | undefined>(() => (wantsShop() ? { v: 'join' } : undefined)), [room, setRoom] = useState(''), inner = useRef<() => boolean>(undefined);
   const trail = useRef<{ tab: Tab; src?: Card; y: number }[]>([]);
   const [social, setSocial] = useState(0);
   useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
@@ -94,7 +96,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [msg, setMsg] = useState('');
   const [info, setInfo] = useState<Card>();
   const [src, setSrc] = useState<Card>();
-  useEffect(() => { if (/^#\/(mercado|market)$/.test(location.hash)) history.replaceState(null, '', location.pathname); }, []);
+  useEffect(() => { if (/^#\/(mercado|market|tiendas)$/.test(location.hash)) history.replaceState(null, '', location.pathname); }, []);
   const ready = useRef(false);
   // Recuerda por dónde se ha pasado para que la flecha de arriba vuelva justo ahí.
   const remember = () => { trail.current = [...trail.current, { tab, src, y: window.scrollY }].slice(-30); };

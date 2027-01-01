@@ -189,8 +189,8 @@ function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
 function Badges({ me, reload }: { me: Me; reload: () => void }) {
   const [kind, setKind] = useState<Kind | ''>(''), [about, setAbout] = useState(''), [msg, setMsg] = useState('');
   const send = async (body: object, ok: string) => { const r = await req('api/badges', 'POST', body); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(''); setAbout(''); reload(); } };
-  const mine = me.badges ?? [], free = (Object.keys(KINDS) as Kind[]).filter((k) => !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
-  return <div className="panel"><h3>Modalidades verificadas</h3><p className="mute">Puedes tener varias con esta misma cuenta. Se revisan a mano.</p>
+  const mine = me.badges ?? [], free = (Object.keys(KINDS) as Kind[]).filter((k) => k !== 'store' && !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
+  return <div className="panel"><h3>Modalidades verificadas</h3><p className="mute">Puedes tener varias con esta misma cuenta. Se revisan a mano. La cuenta de tienda se pide en el Mercado, en «Vender como tienda».</p>
     {mine.map((b) => <div className="mrow" key={b.kind}><span className="grow"><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span>{b.reason && <small><br />{b.reason}</small>}</span>
       {b.status === 'pending' && <button onClick={() => send({ kind: b.kind, cancel: true }, 'Solicitud retirada.')}>Retirar</button>}</div>)}
     {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => setKind(e.target.value as Kind)}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
