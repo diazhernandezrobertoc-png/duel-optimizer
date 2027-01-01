@@ -116,3 +116,9 @@ Implementado: portada pública con siete áreas bloqueadas, ventana de acceso, p
 ## DUEL ARENA (01-01-2027)
 
 LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglamento oficial v9), dado, moneda, temporizador, contadores y duelos guardados en la nube. La partida en curso se guarda en el dispositivo.
+
+## DUEL ARENA: rediseño (1-1-2027)
+- Pantalla completa propia (tapa cabecera y barra inferior), en vertical o girada a lo ancho con el botón «Girar»; en apaisado real se adapta sola.
+- Los LP se marcan con un teclado grande siempre visible (0, 00, 000, borrar, ½, deshacer, − y +) sobre el jugador seleccionado, con vista previa del resultado.
+- Probado en navegador de escritorio simulando de 320×568 a 1440×900 sin desplazamiento ni botones fuera. Sin probar en un iPhone real.
+- Límite: en iPhone no se pueden ocultar desde la web la barra de estado ni las de Safari; instalada en la pantalla de inicio, Safari no muestra barras.
