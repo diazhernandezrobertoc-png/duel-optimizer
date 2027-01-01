@@ -156,11 +156,22 @@ async function api(request, env, path) {
         if (!env.OWNER_CODE_HASH || (await sha(String(code).trim())) !== env.OWNER_CODE_HASH || (await one(env, "select 1 as x from users where role = 'owner'"))) return fail(403, 'Código de propietario no válido o ya usado.');
         role = 'owner';
       } else if ((await setting(env, 'registro', '1')) !== '1') return fail(403, 'El registro está cerrado.');
-      if (u) return fail(409, 'Ya existe una cuenta con ese correo.');
-      const salt = random(), id = random(), now = Date.now();
-      await run(env, 'insert into users(id, name, salt, hash, role, status, created, activated, expires, notes) values(?,?,?,?,?,?,?,?,?,?)',
-        id, name, salt, await derive(password, salt), role, role === 'owner' ? 'active' : 'pending', now, role === 'owner' ? now : null, null, '');
-      await log(env, name, name, 'register');
+      const now = Date.now();
+      let id;
+      if (u) {
+        // El propietario puede convertir su cuenta ya existente: necesita el código y la contraseña de esa cuenta.
+        if (role !== 'owner') return fail(409, 'Ya existe una cuenta con ese correo.');
+        if ((await derive(password, u.salt)) !== u.hash) return fail(401, 'Ya tienes una cuenta con ese correo: escribe su contraseña.');
+        id = u.id;
+        await run(env, "update users set role = 'owner', status = 'active', activated = ?, expires = null where id = ?", now, id);
+        await log(env, name, name, 'owner');
+      } else {
+        const salt = random();
+        id = random();
+        await run(env, 'insert into users(id, name, salt, hash, role, status, created, activated, expires, notes) values(?,?,?,?,?,?,?,?,?,?)',
+          id, name, salt, await derive(password, salt), role, role === 'owner' ? 'active' : 'pending', now, role === 'owner' ? now : null, null, '');
+        await log(env, name, name, 'register');
+      }
       u = await one(env, 'select * from users where id = ?', id);
     } else {
       if (!u || (await derive(password, u.salt)) !== u.hash) return fail(401, 'Correo o contraseña incorrectos.');
