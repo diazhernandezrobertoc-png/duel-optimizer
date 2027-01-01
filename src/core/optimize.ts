@@ -10,7 +10,7 @@ export function candidates(deck: Deck, byId: Map<number, Card>, all: Card[], own
   const score = new Map<number, number>();
   for (const id of [...new Set(deck.main)].slice(0, 25)) {
     const c = byId.get(id); if (!c) continue;
-    for (const r of relations(c, all)) if (r.group === 'direct' || r.group === 'archetype') score.set(r.card.id, (score.get(r.card.id) ?? 0) + (r.group === 'direct' ? 2 : 1));
+    for (const r of relations(c, all)) if (r.strength === 'name' || r.groups.archetype) score.set(r.card.id, (score.get(r.card.id) ?? 0) + (r.strength === 'name' ? 2 : 1));
   }
   return [...score].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)!)
     .filter((c) => zoneFor(c) === 'main' && named(deck, c) < limitOf(c) && (!owned || owned.has(c.id))).slice(0, limit);

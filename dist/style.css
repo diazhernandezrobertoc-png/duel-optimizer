@@ -205,3 +205,13 @@ html.in-arena,html.in-arena body{overflow:hidden}
 .diebig,.clock{display:block;text-align:center;font:italic 800 clamp(48px,18cqh,88px)/1.25 Saira,Inter,sans-serif;font-variant-numeric:tabular-nums}.diebig.rolling{animation:spin .45s ease-out}
 @keyframes spin{from{transform:rotate(-200deg) scale(.4);opacity:0}}
 .minutes{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mute);font-size:13px}.minutes input{width:90px;margin:0}
+
+/* Volver: siempre arriba a la izquierda */
+.backbtn{width:38px;height:38px;flex:none;padding:0;border-radius:99px;color:var(--gold);font-size:26px;line-height:1}.ar .arbar .backbtn{width:42px;padding:0;font-size:24px}
+header .backbtn+.brand{margin-right:auto}.sheetback{position:sticky;top:0;z-index:2;height:0}.sheetback .backbtn{background:#08070bd9;border-color:#e8c15a66}
+.sheethead{justify-content:flex-start}.cmodal header{justify-content:flex-start;gap:10px}.comm .rail button.backsrv{font-size:30px;line-height:1}.comm .setup .backbtn{display:flex;margin-bottom:6px}.backbtn.corner{position:absolute;top:calc(10px + env(safe-area-inset-top));left:12px}
+.auth .back{position:absolute;top:calc(10px + env(safe-area-inset-top));left:16px;padding:8px 0}.page .back{position:sticky;top:0;z-index:2;background:#17151d}
+/* Relacionadas por familias */
+.famhead{width:100%;justify-content:flex-start;margin-top:10px;padding:12px 14px;background:var(--panel);text-align:left}.famhead b{flex:1;color:var(--gold)}.famhead span{color:var(--mute);font-size:13px}.famhead i{font-style:normal;color:var(--gold)}
+.why{margin:6px 0;padding-left:16px;font-size:13px}.info details summary{font:600 12px Inter,sans-serif}
+.hand .artbtn,.thumbs .artbtn{width:auto}.thumbs .artbtn{flex:0 0 78px}

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import type { Card, Deck, Zone, Role, Combo } from '../core/types';
 import { unpack, search, kind, displayName, cardmarketUrl, productUrl, ES_STATUS, type Filters } from '../core/cards';
 import * as D from '../core/deck';
-import { relations, GROUPS, type Group } from '../core/relations';
+import { relations, sections, GROUPS, STRENGTH, type Group } from '../core/relations';
 import { atLeast, draw, monteCarlo } from '../core/prob';
 import { Duel } from './Duel';
 import { Gate } from './Auth';
@@ -42,7 +42,8 @@ function Art({ c }: { c: Card }) {
     : <div className={`art ph ${c.frame.split('_')[0]}`}><span>{displayName(c)}</span></div>;
 }
 
-const ICONS: Record<string, string> = { home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
+type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena';
+const ICONS: Record<string, string> = { back: 'M15 5l-7 7 7 7', home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
 const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
 
 function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck; onAdd: () => void; onInfo: () => void; extra?: React.ReactNode; children?: React.ReactNode }) {
@@ -74,7 +75,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cat, setCat] = useState<Catalog>();
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
-  const [tab, setTab] = useState<'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena'>(invited() ? 'community' : 'home');
+  const [tab, setTabNow] = useState<Tab>(invited() ? 'community' : 'home');
+  const trail = useRef<{ tab: Tab; src?: Card; y: number }[]>([]);
   const [social, setSocial] = useState(0);
   useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
   const [ana, setAna] = useState<'play' | 'score' | 'hand' | 'combo' | 'opt'>('play');
@@ -87,6 +89,10 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [info, setInfo] = useState<Card>();
   const [src, setSrc] = useState<Card>();
   const ready = useRef(false);
+  // Recuerda por dónde se ha pasado para que la flecha de arriba vuelva justo ahí.
+  const remember = () => { trail.current = [...trail.current, { tab, src, y: window.scrollY }].slice(-30); };
+  const setTab = (t: Tab) => { if (t === tab) return; if (t === 'home') trail.current = []; else remember(); setTabNow(t); window.scrollTo(0, 0); };
+  const back = () => { const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
 
   const byId = useMemo(() => new Map((cat?.cards ?? []).map((c) => [c.id, c])), [cat]);
   const deck = decks.find((d) => d.id === cur) ?? decks[0];
@@ -162,11 +168,11 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
     const z = zone ?? D.zoneFor(c), e = D.addError(deck, c, z);
     if (e) setMsg(e); else { update(D.add(deck, c, z)); setMsg(`Añadida: ${displayName(c)} (${z})`); }
   };
-  const explore = (c: Card) => { setSrc(c); setInfo(undefined); setTab('rel'); window.scrollTo(0, 0); };
+  const explore = (c: Card) => { remember(); setSrc(c); setInfo(undefined); setTabNow('rel'); window.scrollTo(0, 0); };
   const common = { deck, onInfo: setInfo, onAdd: addCard };
 
   return <>
-    <header><button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><img src="brand-logo-s.png" alt="DUEL OPTIMIZER" width="128" height="42" /></button>
+    <header>{tab !== 'home' && <button className="backbtn" aria-label="Volver" onClick={back}><Icon k="back" /></button>}<button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><img src="brand-logo-s.png" alt="DUEL OPTIMIZER" width="128" height="42" /></button>
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
@@ -181,7 +187,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {newer && <button className="notice" onClick={() => sync()}>Hay un catálogo nuevo. Pulsa para actualizar.</button>}
       {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
       {tab === 'home' && <Footer />}
-      {tab === 'community' && <Social byId={byId} decks={decks} exit={() => setTab('home')} openShared={(s) => {
+      {tab === 'community' && <Social byId={byId} decks={decks} exit={back} openShared={(s) => {
         const known = (ids: number[]) => ids.filter((id) => byId.has(id));
         const d = { ...D.emptyDeck(), name: s.name || 'Mazo compartido', main: known(s.main), extra: known(s.extra), side: known(s.side), updated: Date.now() };
         setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`);
@@ -192,9 +198,9 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
-      {tab === 'arena' && <Arena exit={() => setTab('home')} />}
+      {tab === 'arena' && <Arena exit={back} />}
       {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
-        {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}
+        {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} onInfo={setInfo} />}
         {ana === 'score' && <Analyzer deck={deck} byId={byId} update={update} />}
         {ana === 'hand' && <Hands deck={deck} byId={byId} update={update} />}
         {ana === 'combo' && <Combos deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}
@@ -209,7 +215,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
     </main>
     <nav>{([['home', 'Inicio'], ['deck', 'Mazo'], ['rel', 'Relacionadas'], ['ana', 'Analizar'], ['col', 'Colección'], ['more', 'Más']] as const).map(([k, l]) =>
       <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}><Icon k={k} />{l}</button>)}</nav>
-    {info && <div className="modal" onClick={() => setInfo(undefined)}><div className="panel sheet" onClick={(e) => e.stopPropagation()}>
+    {info && <div className="modal" onClick={() => setInfo(undefined)}><div className="panel sheet" role="dialog" aria-label={displayName(info)} onClick={(e) => e.stopPropagation()}>
+      <div className="sheetback"><button className="backbtn" aria-label="Cerrar" onClick={() => setInfo(undefined)}><Icon k="back" /></button></div>
       <div className="hero" style={{ backgroundImage: `url(img/${info.id}.jpg)` }}><Art c={info} /></div>
       <h2>{displayName(info)}</h2>
       <p><small>{info.type} · {info.race} {info.attribute} {info.level != null && `· Nivel/Rango ${info.level}`} {info.link && `· Link ${info.link}`} {info.atk != null && `· ATK ${info.atk}`} {info.def != null && `· DEF ${info.def}`}</small></p>
@@ -222,7 +229,6 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         <button onClick={() => addCard(info, 'side')}>Al Side</button>
         <a href={cardmarketUrl(info.name)} target="_blank" rel="noreferrer">Cardmarket</a>
         {info.konamiId && <a href={info.esSource ?? `https://www.db.yugioh-card.com/yugiohdb/card_search.action?ope=2&cid=${info.konamiId}&request_locale=es`} target="_blank" rel="noreferrer">Konami</a>}
-        <button onClick={() => setInfo(undefined)}>Cerrar</button>
       </div>
       {info.altIds.length > 0 && <div className="cards">{info.altIds.map((id) => <img key={id} className="art" loading="lazy" alt="Ilustración alternativa" src={`img/${id}.jpg`} onError={(e) => e.currentTarget.remove()} />)}</div>}
       <Prints key={info.id} card={info} buy={buy} />
@@ -331,24 +337,36 @@ function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, de
 
 function Related({ deck, onAdd, onInfo, src, cards, explore, addMany }: Common & { src?: Card; cards: Card[]; explore: (c: Card) => void; addMany: (c: Card[]) => void }) {
   const list = useMemo(() => (src ? relations(src, cards) : []), [src, cards]);
-  const [group, setGroup] = useState<Group>('direct');
+  const [group, setGroup] = useState<Group | 'all'>('all');
   const [picked, setPicked] = useState<number[]>([]);
-  const [limit, setLimit] = useState(30);
-  useEffect(() => { setPicked([]); setLimit(30); setGroup(list[0] ? (Object.keys(GROUPS) as Group[]).find((g) => list.some((r) => r.group === g))! : 'direct'); }, [list]);
+  const [open, setOpen] = useState<Record<string, number>>({});
+  useEffect(() => { setPicked([]); setGroup('all'); setOpen({}); }, [list]);
+  const shown = useMemo(() => (src ? sections(group === 'all' ? list.filter((r) => r.strength !== 'generic' || r.same) : list.filter((r) => r.groups[group]), src, cards) : []), [list, group]);
   if (!src) return <section className="panel"><h2>Cartas relacionadas</h2><p>Busca una carta en el Constructor y pulsa «Relacionadas».</p></section>;
-  const shown = list.filter((r) => r.group === group);
+  const count = (g: Group) => list.filter((r) => r.groups[g]).length, total = list.filter((r) => r.strength !== 'generic' || r.same).length;
+  const pick = (g: Group | 'all') => { setGroup(g); setOpen({}); };
   return <>
     <h2>Relacionadas con {displayName(src)}</h2>
-    <div className="chips">{(Object.keys(GROUPS) as Group[]).map((g) => <button key={g} className={g === group ? 'on' : ''} onClick={() => { setGroup(g); setLimit(30); }}>{GROUPS[g]} ({list.filter((r) => r.group === g).length})</button>)}</div>
+    <div className="chips"><button className={group === 'all' ? 'on' : ''} onClick={() => pick('all')}>Todo lo suyo ({total})</button>
+      {(Object.keys(GROUPS) as Group[]).filter(count).map((g) => <button key={g} className={g === group ? 'on' : ''} onClick={() => pick(g)}>{GROUPS[g]} ({count(g)})</button>)}</div>
     {!!picked.length && <button className="gold sticky" onClick={() => { addMany(cards.filter((c) => picked.includes(c.id))); setPicked([]); }}>Añadir seleccionadas ({picked.length})</button>}
-    <div className="grid">{shown.slice(0, limit).map((r) => <Tile key={r.card.id} c={r.card} deck={deck} onAdd={() => onAdd(r.card)} onInfo={() => onInfo(r.card)}
-      extra={<><button onClick={() => explore(r.card)}>Explorar</button>
-        <label className="pick"><input type="checkbox" checked={picked.includes(r.card.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, r.card.id] : picked.filter((x) => x !== r.card.id))} />Sel.</label></>}>
-      <p><span className="tag">{r.evidence} · confianza {r.confidence}</span> <span className="tag">{r.zone.toUpperCase()}</span> {r.reason}</p></Tile>)}</div>
+    {shown.map((s, i) => { const n = open[s.title] ?? (i === 0 ? 20 : 0); return <section className="family" key={group + s.title}>
+      <button className="famhead" aria-expanded={n > 0} onClick={() => setOpen({ ...open, [s.title]: n ? 0 : 20 })}><b>{s.title}</b><span>{s.items.length}</span><i>{n ? '▾' : '▸'}</i></button>
+      {n > 0 && <><div className="grid">{s.items.slice(0, n).map((r) => <Tile key={r.card.id} c={r.card} deck={deck} onAdd={() => onAdd(r.card)} onInfo={() => onInfo(r.card)}
+        extra={<><button onClick={() => explore(r.card)}>Explorar</button>
+          <label className="pick"><input type="checkbox" checked={picked.includes(r.card.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, r.card.id] : picked.filter((x) => x !== r.card.id))} />Sel.</label></>}>
+        <p><span className="tag">{r.same ? STRENGTH.series : STRENGTH[r.strength]}</span> <span className="tag">{r.zone.toUpperCase()}</span></p>
+        <Why list={Object.entries(r.groups).filter(([g], _, a) => g !== 'archetype' || a.length === 1).map(([, t]) => t!)} /></Tile>)}</div>
+        {s.items.length > n && <button className="wide" onClick={() => setOpen({ ...open, [s.title]: n + 20 })}>Ver más de {s.title}</button>}</>}
+    </section>; })}
     {!shown.length && <p>Sin resultados en esta categoría.</p>}
-    {shown.length > limit && <button onClick={() => setLimit(limit + 30)}>Ver más</button>}
-    <p><small>Relaciones calculadas a partir del texto inglés oficial y los datos de cada carta, sin revisión de un juez. No incluyen combos.</small></p>
+    <p><small>La app lee el texto oficial en inglés de cada carta para ver qué hace con las demás. No lo ha revisado un juez.</small></p>
   </>;
+}
+/** Motivo corto y, si se quiere, la frase exacta de la carta. */
+function Why({ list }: { list: string[] }) {
+  const parts = list.map((t) => { const m = t.match(/^(.*?)(?:: «([\s\S]+)»)$/); return m ? { a: m[1], b: m[2] } : { a: t, b: '' }; }), quotes = [...new Set(parts.map((p) => p.b).filter(Boolean))];
+  return <><ul className="why">{parts.map((p) => <li key={p.a}>{p.a}</li>)}</ul>{!!quotes.length && <details><summary>Frase de la carta (inglés)</summary>{quotes.map((q) => <p key={q}><small>{q}</small></p>)}</details>}</>;
 }
 
 

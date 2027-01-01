@@ -122,3 +122,9 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - Los LP se marcan con un teclado grande siempre visible (0, 00, 000, borrar, ½, deshacer, − y +) sobre el jugador seleccionado, con vista previa del resultado.
 - Probado en navegador de escritorio simulando de 320×568 a 1440×900 sin desplazamiento ni botones fuera. Sin probar en un iPhone real.
 - Límite: en iPhone no se pueden ocultar desde la web la barra de estado ni las de Safari; instalada en la pantalla de inicio, Safari no muestra barras.
+
+## Cartas relacionadas, jugadas calculadas y flecha de volver (1-1-2027)
+- `src/core/effects.ts` lee el texto oficial inglés (condición, coste, acción, filtro y restricciones). Lo que no entiende entero se marca y no se usa para jugar.
+- `src/core/relations.ts` relaciona por lo que una carta hace a otra (buscar, invocar, recuperar, material, apoyo…) y agrupa por familias. Corrige «Fusion Destiny», que se descartaba por contener «except».
+- `src/core/play.ts` busca la mejor secuencia con la mano repartida, sin internet. No simula al rival, los efectos de Péndulo ni los no entendidos. En la prueba automática (15 mazos, 225 manos) pone monstruos en el campo en el 64 % de las manos.
+- Flecha de volver arriba a la izquierda en todas las páginas y ventanas, recordando la posición anterior.

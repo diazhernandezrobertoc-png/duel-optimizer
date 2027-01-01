@@ -71,9 +71,9 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
 
   const dm = async (user: { user?: string; username?: string }) => { const r = await call<{ id: string }>('dms', user); if (r) { const s = await reload(); setCard(''); setModal(''); setMembers([]); go(r.id, s ?? state); setView('dm'); } };
 
-  if (!state) return <div className="comm center"><p>{error || 'Cargando comunidad…'}</p><button onClick={exit}>Volver</button></div>;
-  if (!state.profile) return <div className="comm"><div className="setup"><h2>Tu perfil de la comunidad</h2><p className="mute">Los demás solo verán tu nombre, foto y descripción. Tu correo no se muestra a nadie.</p>
-    <ProfileForm done={start} /><button className="wide" onClick={exit}>Volver a Duel Optimizer</button></div></div>;
+  if (!state) return <div className="comm center"><button className="backbtn corner" aria-label="Volver" onClick={exit}>‹</button><p>{error || 'Cargando comunidad…'}</p></div>;
+  if (!state.profile) return <div className="comm"><div className="setup"><button className="backbtn" aria-label="Volver a Duel Optimizer" onClick={exit}>‹</button><h2>Tu perfil de la comunidad</h2><p className="mute">Los demás solo verán tu nombre, foto y descripción. Tu correo no se muestra a nadie.</p>
+    <ProfileForm done={start} /></div></div>;
 
   const channel = server?.channels.find((c) => c.id === current);
   const other = state.dms.find((d) => d.id === current);
@@ -87,7 +87,7 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
 
   return <div className={`comm pane-${pane}`}>
     <nav className="rail" aria-label="Comunidades">
-      <button className="srv" aria-label="Volver a Duel Optimizer" onClick={exit}><Icon n="home" /></button>
+      <button className="srv backsrv" aria-label="Volver a Duel Optimizer" onClick={exit}>‹</button>
       <button className={'srv' + (view === 'dm' ? ' on' : '')} aria-label="Mensajes privados" onClick={() => { setView('dm'); setPane('nav'); }}><Icon n="mail" />{dmUnread > 0 && <em>{dmUnread}</em>}</button>
       <hr />
       {state.servers.map((s) => <button key={s.id} className={'srv' + (view === s.id ? ' on' : '')} aria-label={s.name} title={s.name} onClick={() => open(s.id)}>
@@ -116,7 +116,7 @@ export function Community({ exit, ...extras }: Extras & { exit: () => void }) {
       profile={setCard} read={reload} reload={reload} toNav={() => setPane('nav')} toMembers={() => setPane(pane === 'members' ? 'chat' : 'members')} />
       : <section className="chat empty"><button className="only-m" onClick={() => setPane('nav')}>Ver canales</button><p className="mute">Elige un canal o una conversación.</p></section>}
 
-    {server && <aside className="people"><header><b>Miembros · {members.length}</b><button className="icon only-m" aria-label="Cerrar miembros" onClick={() => setPane('chat')}><Icon n="x" /></button></header>
+    {server && <aside className="people"><header><button className="icon only-m" aria-label="Cerrar miembros" onClick={() => setPane('chat')}>‹</button><b>Miembros · {members.length}</b></header>
       <div className="scroll">{groups.map((g) => <div key={g.name}><small className="cat">{g.name} — {g.list.length}</small>
         {g.list.map((m) => <button key={m.id} className={'chan' + (m.online ? '' : ' off')} onClick={() => setCard(m.id)}><Avatar name={m.username} file={m.avatar} size={32} online={m.online} />
           <span style={{ color: server.roles.find((r) => m.roles.includes(r.id) && r.kind !== 'member')?.color }}>{m.username}</span>{m.owner && ' 👑'}</button>)}</div>)}</div></aside>}

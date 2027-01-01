@@ -15,4 +15,4 @@ export const Avatar = ({ name, file, size = 40, online }: { name: string; file?:
 
 export const Modal = ({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) =>
   <div className="cmodal" onClick={close}><div className="sheet" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
-    <header><h3>{title}</h3><button className="icon" aria-label="Cerrar" onClick={close}><Icon n="x" /></button></header>{children}</div></div>;
+    <header><button className="backbtn" aria-label="Cerrar" onClick={close}>‹</button><h3>{title}</h3></header>{children}</div></div>;

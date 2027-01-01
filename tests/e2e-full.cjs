@@ -49,10 +49,17 @@ const { DatabaseSync } = require('node:sqlite');
   await p.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await p.getByText('Todo guardado en la nube.').waitFor();
   await btn('Analizar').click(); await btn('Jugar').click(); const before = await p.locator('header select').first().inputValue(); const v = await p.locator('header select option', { hasText: 'Mazo de Mago' }).first().getAttribute('value'); await p.locator('header select').first().selectOption(v); await btn('Repartir mano').click();
   const want = p.getByRole('button', { name: /dame esas cartas/ }); if (await want.count()) await want.first().click();
-  await p.getByText('Paso 1 de', { exact: false }).waitFor(); await btn('Siguiente').click(); await p.screenshot({ path: '/tmp/play.png', fullPage: true });
+  await p.getByText('Paso 1 de', { exact: false }).waitFor(); await btn('Siguiente').click(); await p.getByText('Para qué sirve cada carta').waitFor(); await p.screenshot({ path: '/tmp/play.png', fullPage: true });
   await p.getByRole('button', { name: /Voy segundo/ }).click(); await btn('Repartir mano').click(); await p.getByText('Antes y al empezar tu turno').waitFor(); await p.screenshot({ path: '/tmp/play2.png', fullPage: true });
-  await p.locator('header select').first().selectOption(before);
-  await btn('Analizar').click(); await btn('Consejos').click(); await p.getByText('Conviene añadir').waitFor(); await p.locator('.advice.add').first().getByRole('button', { name: 'Añadir' }).click(); await p.getByText('Añadida:', { exact: false }).waitFor(); await p.screenshot({ path: '/tmp/adv.png' });
+  await btn('Probar 40 manos').click(); await p.getByText(/de 40 manos de prueba/).waitFor();
+  // Relacionadas: por familias, con su motivo, y la flecha vuelve al sitio de antes.
+  await p.locator('header select').first().selectOption(before); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByPlaceholder('Buscar carta por nombre…').fill('HÉROE Elemental Stratos');
+  await p.getByRole('button', { name: 'Relacionadas con HÉROE Elemental Stratos', exact: true }).click(); await p.getByRole('heading', { name: 'Relacionadas con HÉROE Elemental Stratos' }).waitFor();
+  const fam = await p.locator('.famhead b').allTextContents(); for (const f of ['HÉROE Elemental', 'HÉROE Visión', 'HÉROE del Destino']) assert(fam.includes(f), 'familia ' + f + ': ' + fam);
+  await p.screenshot({ path: '/tmp/rel1.png' }); await p.locator('.famhead', { hasText: 'Otras cartas de apoyo' }).click(); const more = p.getByRole('button', { name: /^Ver más de Otras/ }); while (await more.count()) await more.click(); await p.getByRole('button', { name: 'Ver Fusión del Destino', exact: true }).click();
+  await p.getByRole('dialog', { name: 'Fusión del Destino' }).waitFor(); await p.screenshot({ path: '/tmp/rel2.png' }); await p.getByRole('dialog').getByRole('button', { name: 'Cartas relacionadas' }).click(); await p.getByRole('heading', { name: 'Relacionadas con Fusión del Destino' }).waitFor();
+  const volver = p.locator('header').getByRole('button', { name: 'Volver' }), at = await volver.boundingBox(); assert(at.x < 30 && at.y < 60, 'flecha arriba a la izquierda'); await volver.click(); await p.getByRole('heading', { name: 'Relacionadas con HÉROE Elemental Stratos' }).waitFor(); await volver.click(); await p.getByPlaceholder('Buscar carta por nombre…').waitFor();
+  await btn('Analizar').click(); await btn('Consejos').click(); await p.getByText('Conviene añadir').waitFor(); await p.locator('.advice.add').first().getByRole('button', { name: 'Añadir' }).click(); await p.getByText('Añadida:', { exact: false }).waitFor(); const main13 = (await p.locator('.counts span').first().textContent()).trim(); assert(!main13.startsWith('MAIN 12'), main13); await p.screenshot({ path: '/tmp/adv.png' });
   await btn('Más').click(); await btn('Meta').click(); await btn('Guardar').click(); await p.getByText('Faltan torneo', { exact: false }).waitFor();
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal');
   // Segundo dispositivo del propietario: entra y baja los datos
@@ -60,7 +67,7 @@ const { DatabaseSync } = require('node:sqlite');
   await q.locator('header').getByRole('button', { name: 'Mi perfil' }).click();
   // Sin pulsar nada: los mazos del primer dispositivo ya están, y lo que se cambia aquí llega al otro.
   await q.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await q.locator('header select option', { hasText: 'copia' }).first().waitFor({ state: 'attached' });
-  await q.locator('header select').first().selectOption({ label: 'copia' }); await q.getByText('MAIN 13/60').waitFor(); // incluye la carta añadida después desde «Consejos»
+  await q.locator('header select').first().selectOption({ label: 'copia' }); await q.getByText(main13).waitFor(); // incluye la carta añadida después desde «Consejos»
   await q.getByRole('button', { name: 'Nuevo', exact: true }).click(); await q.getByLabel('Nombre del mazo').fill('Desde el segundo');
   await q.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await q.getByText('Todo guardado en la nube.').waitFor();
   await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' });

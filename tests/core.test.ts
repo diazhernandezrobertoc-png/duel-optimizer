@@ -21,10 +21,10 @@ const cards = [mage,
 const byId = new Map(cards.map((c) => [c.id, c]));
 
 test('relaciones: texto, exclusiones, material y compatibilidad', () => {
-  const r = relations(mage, cards), g = (n: string) => r.find((x) => x.card.name === n)?.group;
-  assert.equal(g('Test Searcher'), 'direct');
+  const r = relations(mage, cards), g = (n: string) => { const x = r.find((y) => y.card.name === n); return x && Object.keys(x.groups)[0]; };
+  assert.equal(g('Test Searcher'), 'search');
   assert.equal(g('Test Excluder'), undefined);
-  assert.equal(g('Test Fusion'), 'direct');
+  assert.equal(g('Test Fusion'), 'extra');
   assert.equal(g('Test Xyz'), 'extra');
   assert.equal(g('Strict Xyz'), undefined);
 });

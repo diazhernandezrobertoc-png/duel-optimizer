@@ -62,11 +62,12 @@ export function advise(deck: Deck, byId: Map<number, Card>, all: Card[], meta: R
       && cards.some((c) => c.name.includes(x) || c.desc.includes(`"${x}`))));
     for (const a of cards.slice(0, 30))
       for (const r of relations(a, all)) {
-        if (!(r.group === 'direct' || r.group === 'archetype' || r.group === 'protection') || ids.includes(r.card.id) || !limitOf(r.card)) continue;
+        const direct = r.strength === 'name';
+        if (!(direct || r.groups.archetype) || ids.includes(r.card.id) || !limitOf(r.card)) continue;
         // Solo soporte que nombra la carta, o cartas del arquetipo principal.
-        if (r.group !== 'direct' && !r.card.archetypes.some((x) => core.has(x))) continue;
+        if (!direct && !r.card.archetypes.some((x) => core.has(x))) continue;
         const f = found.get(r.card.id) ?? { card: r.card, with: new Set<string>(), score: 0 };
-        f.with.add(name(a)); f.score += r.group === 'direct' ? 3 : 1; found.set(r.card.id, f);
+        f.with.add(name(a)); f.score += direct ? 3 : 1; found.set(r.card.id, f);
       }
     const best = [...found.values()].map((f) => ({ ...f, score: f.score + (suggestRoles(f.card).includes('starter') ? 5 : 0) }))
       // Solo cartas del arquetipo principal del mazo o que interactúan con dos o más de sus cartas.

@@ -100,7 +100,7 @@ export function Arena({ exit }: { exit: () => void }) {
   return <div ref={root} className={`ar${rot ? ' rot' : ''}${wide ? ' wide' : ''}`} role="application" aria-label="DUEL ARENA">
     <div className="stage">
       <div className="arbar">
-        <button aria-label="Salir de la arena" onClick={exit}>✕</button>
+        <button className="backbtn" aria-label="Salir de la arena" onClick={exit}>‹</button>
         <button className="turnbtn" onClick={() => setPanel('turn')}>Turno {a.turn} · {A.PHASES[a.phase][0]}</button>
         <button aria-pressed={turned} onClick={turnIt}>⟳ {turned ? 'Vertical' : 'Girar'}</button>
       </div>
@@ -130,7 +130,7 @@ export function Arena({ exit }: { exit: () => void }) {
       </div></div>}
 
       {panel && <div className="arsheet" onClick={() => setPanel(undefined)}><div role="dialog" aria-label={title[panel]} onClick={(e) => e.stopPropagation()}>
-        <div className="sheethead"><h3>{title[panel]}</h3><button aria-label="Cerrar" onClick={() => setPanel(undefined)}>✕</button></div>
+        <div className="sheethead"><button className="backbtn" aria-label="Cerrar" onClick={() => setPanel(undefined)}>‹</button><h3>{title[panel]}</h3></div>
         {panel === 'dice' && <><output className={'diebig' + (rolling ? ' rolling' : '')} aria-live="polite">{die || '—'}</output>
           <div className="duo"><button className="gold" onClick={() => throwIt(() => '⚀⚁⚂⚃⚄⚅'[A.roll(6) - 1])}>Tirar dado</button><button className="gold" onClick={() => throwIt(() => (A.roll(2) === 1 ? 'Cara' : 'Cruz'))}>Lanzar moneda</button></div></>}
         {panel === 'timer' && <><output className={'clock' + (left === 0 ? ' warn' : '')}>{A.clock(left)}</output>

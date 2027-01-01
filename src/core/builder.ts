@@ -26,16 +26,16 @@ export function buildDeck(seeds: Card[], all: Card[], meta: Result[] = []) {
   for (const seed of seeds)
     for (const r of relations(seed, all)) {
       // Solo interacciones por texto o arquetipo; las coincidencias genéricas no entran.
-      const direct = r.group === 'direct';
-      const arch = r.group === 'archetype' || r.group === 'protection';
-      const mention = r.group === 'synergy' && r.evidence === 'texto';
+      const direct = r.strength === 'name';
+      const arch = !!r.groups.archetype;
+      const mention = r.strength === 'series';
       if (!(direct || arch || mention) || limitOf(r.card) === 0) continue;
-      const roles = suggestRoles(r.card);
-      const score = (direct ? 10 : arch ? 5 : 3) + (roles.includes('starter') ? 4 : 0) + (roles.includes('extender') ? 2 : 0)
+      const roles = suggestRoles(r.card), why = Object.values(r.groups);
+      const score = (direct ? 10 : arch ? 5 : 3) + Math.min(3, why.length - 1) + (roles.includes('starter') ? 4 : 0) + (roles.includes('extender') ? 2 : 0)
         - ((r.card.level ?? 0) >= 7 && zoneFor(r.card) === 'main' && !roles.length ? 3 : 0);
       const old = found.get(r.card.id);
       if (old) { old.score += score; old.direct ||= direct; }
-      else found.set(r.card.id, { card: r.card, score, direct, reason: `Con ${seed.nameEs ?? seed.name}: ${r.reason}` });
+      else found.set(r.card.id, { card: r.card, score, direct, reason: `Con ${seed.nameEs ?? seed.name}: ${why[0]}` });
     }
   let deck: Deck = emptyDeck(('Mazo de ' + seeds.map((s) => s.nameEs ?? s.name).join(' + ')).slice(0, 80));
   const picks: Pick[] = [];

@@ -26,11 +26,11 @@ for (const [en, es, arch, related] of cases)
     const r = relations(c, cards);
     assert.ok(r.some((x) => x.card.name === related), `falta ${related}`);
     const count: Record<string, number> = {};
-    for (const x of r) count[x.group] = (count[x.group] ?? 0) + 1;
+    for (const x of r) for (const g of Object.keys(x.groups)) count[g] = (count[g] ?? 0) + 1;
     console.log(es, c.ban, `es:${c.sets.filter((s) => s.lang === 'es').length}`, JSON.stringify(count));
     const d = D.add(D.emptyDeck(), c);
     assert.equal(D.copies(d, c.id), 1);
-    for (const x of r.filter((y) => y.group === 'direct').slice(0, 5)) assert.equal(D.addError(d, x.card, x.zone), x.card.ban === 'Forbidden' ? 'Carta prohibida.' : null);
+    for (const x of r.filter((y) => y.strength === 'name').slice(0, 5)) assert.equal(D.addError(d, x.card, x.zone), x.card.ban === 'Forbidden' ? 'Carta prohibida.' : null);
   });
 test('banlist oficial aplicada', () => {
   assert.equal(get('Pot of Greed').ban, 'Forbidden'); assert.equal(get('Monster Reborn').ban, 'Limited');
