@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Card, Deck, Owned } from '../../core/types';
 import { displayName, fold } from '../../core/cards';
 import { get as local, put, type Item as Buy } from '../db';
@@ -42,6 +42,17 @@ function AddCard({ card, done, close }: { card: Card; done: (m: string) => void;
       {msg && <p role="alert" className="warn">{msg}</p>}<button className="gold big" disabled={busy} onClick={save}>Añadir a mi colección</button></>}</section>;
 }
 
+/** Botón para apuntar una carta desde su propia ficha, sin ir a la colección. */
+export function AddToCollection({ card }: { card: Card }) {
+  const [open, setOpen] = useState(false), [msg, setMsg] = useState(''), [have, setHave] = useState(0), box = useRef<HTMLDivElement>(null);
+  const count = async () => setHave(((await local<Mirror[]>('coleccion')) ?? []).filter((x) => x.id === card.id).reduce((s, x) => s + x.qty, 0));
+  useEffect(() => { count().catch(() => {}); }, [card.id]);
+  useEffect(() => { if (open) box.current?.scrollIntoView({ block: 'start' }); }, [open]);
+  const done = async (m: string) => { setOpen(false); setMsg(m); const r = await get<{ items: Item[] }>('collection'); if (r.ok) await mirror(r.ok.items); await count(); dispatchEvent(new Event('duel-coleccion')); };
+  return <div ref={box} className="tocol">{open ? <AddCard card={card} close={() => setOpen(false)} done={done} /> : <button className="gold big" onClick={() => { setMsg(''); setOpen(true); }}>+ Añadir a mi colección</button>}
+    {msg && <p role="status" className="notice ok">{msg}</p>}{!open && have > 0 && <p className="mute">Tienes {have} en tu colección.</p>}</div>;
+}
+
 function Row({ i, trader, reload, say }: { i: Item; trader: Trader; reload: () => void; say: (m: string) => void }) {
   const [open, setOpen] = useState<'' | 'sell' | 'edit'>(''), [cond, setCond] = useState(i.condition), [edition, setEdition] = useState(i.edition), [cost, setCost] = useState(fmt(i.cost)), [notes, setNotes] = useState(i.notes), l = i.listing;
   const edit = async (b: object, m?: string) => { const r = await post('collection/' + i.id, b); say(r.ok ? m ?? '' : r.error); reload(); };
@@ -61,7 +72,7 @@ function Row({ i, trader, reload, say }: { i: Item; trader: Trader; reload: () =
 export function Mine({ cards, byId, deck, onBuy, trader, reloadTrader }: { cards: Card[]; byId: Map<number, Card>; deck: Deck; onBuy: (l: Omit<Buy, 'key' | 'done'>[]) => void; trader: Trader; reloadTrader: () => void }) {
   const [items, setItems] = useState<Item[]>(), [err, setErr] = useState(''), [msg, setMsg] = useState(''), [adding, setAdding] = useState<Card>(), [old, setOld] = useState<Mirror[]>([]), [offline, setOffline] = useState<Mirror[]>([]), [busy, setBusy] = useState(''), [q, setQ] = useState(''), [only, setOnly] = useState<'all' | 'sale'>('all'), [n, setN] = useState(30);
   const load = async () => { const r = await get<{ items: Item[] }>('collection'); if (!r.ok) { setErr(r.error); setOffline((await local<Mirror[]>('coleccion')) ?? []); return; } setErr(''); setItems(r.ok.items); setOld(await mirror(r.ok.items)); };
-  useEffect(() => { load(); const f = () => { load(); }; addEventListener('online', f); return () => removeEventListener('online', f); }, []);
+  useEffect(() => { load(); const f = () => { load(); }; addEventListener('online', f); addEventListener('duel-coleccion', f); return () => { removeEventListener('online', f); removeEventListener('duel-coleccion', f); }; }, []);
   const again = () => { load(); reloadTrader(); };
   /** Pasa fichas antiguas o de un CSV a la colección nueva, buscando su impresión exacta. */
   const bring = async (list: Mirror[], keep: boolean) => {

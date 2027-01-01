@@ -10,7 +10,7 @@ import { Avatar } from '../community/ui';
 import { day } from '../session';
 import { ART, CONDITION, EDITION, LANG, art, cents, euro, get, post, rarity, type Offer, type Trader } from './api';
 import { Marks, Money, OfferTile, Setup, Specs, Stepper, references } from './parts';
-import { Mine } from './Mine';
+import { Mine, AddToCollection } from './Mine';
 import { Orders, OrderView } from './Orders';
 
 export type View = { v: 'home' } | { v: 'search'; f: Filters } | { v: 'card'; card: number; print?: string } | { v: 'seller'; name: string } | { v: 'mine' } | { v: 'orders' } | { v: 'order'; id: number };
@@ -93,6 +93,7 @@ function Product({ card, print, go, trader, reload, cards, byId, explore }: { ca
     {list.map((o) => <article className="panel bid" key={o.id}><div className="line2"><button className="who3" onClick={() => go({ v: 'seller', name: o.username })}><Avatar name={o.username} file={o.avatar} size={34} /><span><b>{o.username}</b><Marks marks={o.marks} /></span></button><b className="price">{euro(o.price)}</b></div>
       <p><i className={'cond c' + o.condition}>{CONDITION[o.condition]}</i> {EDITION[o.edition] !== 'Sin indicar' ? EDITION[o.edition] + ' · ' : ''}{o.qty} disponible(s)</p>{o.comment && <p className="mute">«{o.comment}»</p>}
       {trader.username === o.username ? <p className="mute">Es tu anuncio.</p> : buying === o.id ? <BuyBox o={o} trader={trader} reload={reload} done={(id) => go({ v: 'order', id })} close={() => { setBuying(undefined); load(); }} /> : <div className="row wrap"><button className="gold" onClick={() => setBuying(o.id)}>Comprar u ofertar</button><Report listing={o.id} /></div>}</article>)}
+    {c && <AddToCollection card={c} />}
     {c && !rel && <button className="wide relbtn" onClick={() => setRel(true)}>Buscar cartas relacionadas a la venta</button>}{c && rel && <RelatedSale src={c} cards={cards} go={go} explore={explore} />}</>;
 }
 function Report({ listing }: { listing: number }) { const [msg, setMsg] = useState(''); return msg ? <small role="status">{msg}</small> : <button onClick={async () => { const reason = prompt('¿Qué ocurre con este anuncio?'); if (!reason) return; const r = await post('reports', { listing, reason }); setMsg(r.ok ? 'Denuncia enviada. La revisará la administración.' : r.error); }}>Denunciar</button>; }

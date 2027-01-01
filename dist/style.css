@@ -238,3 +238,4 @@ header .backbtn+.brand{margin-right:auto}.sheetback{position:sticky;top:0;z-inde
 .bid .price{font-size:20px;color:var(--gold)}.who3{background:none;border:0;padding:0;gap:9px;text-align:left;min-width:0}.who3 .tag{margin-left:6px}.relbtn{margin-top:14px;border-color:#e8c15a88;color:var(--gold)}
 .sellers{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.sellers button{flex-direction:column;padding:12px 6px}.sellers small{color:var(--mute)}.sort{display:flex!important;align-items:center;gap:10px}.sort select{width:auto;flex:1}.setup2 li{margin-bottom:6px}.o-completed,.o-agreed{color:#4ade80;border-color:#4ade8066}.o-cancelled,.o-rejected,.o-expired{color:#ff9b8a;border-color:#ff9b8a66}
 .chev{font-size:28px;line-height:1;color:var(--gold)}
+.tocol{margin:8px 0 12px;scroll-margin-top:104px}.tocol .big{width:100%}.tocol label{display:block;color:var(--mute);font-size:13px}

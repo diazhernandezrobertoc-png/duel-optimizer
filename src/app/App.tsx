@@ -12,7 +12,7 @@ import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
 import { Arena } from './Arena';
 import { Market, useTrader, type View as MarketView } from './market/Market';
-import { Mine } from './market/Mine';
+import { Mine, AddToCollection } from './market/Mine';
 import { Footer } from './Pages';
 import { req, type Me } from './session';
 import { useStored, Tabs, Analyzer, Combos, Optimizer, Meta, Account, AutoDeck } from './Extra';
@@ -228,6 +228,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       <div className="sheetback"><button className="backbtn" aria-label="Cerrar" onClick={() => setInfo(undefined)}><Icon k="back" /></button></div>
       <div className="hero" style={{ backgroundImage: `url(img/${info.id}.jpg)` }}><Art c={info} /></div>
       <h2>{displayName(info)}</h2>
+      <AddToCollection key={'c' + info.id} card={info} />
       <p><small>{info.type} · {info.race} {info.attribute} {info.level != null && `· Nivel/Rango ${info.level}`} {info.link && `· Link ${info.link}`} {info.atk != null && `· ATK ${info.atk}`} {info.def != null && `· DEF ${info.def}`}</small></p>
       <p><small>{info.archetypes.length ? 'Arquetipo (en inglés): ' + info.archetypes.join(', ') : 'Sin arquetipo'} · {BAN[info.ban]} (TCG {cat?.banlist.date})</small></p>
       <p><small>Nombre español: {ES_STATUS[info.esStatus]} · {info.name}</small></p>
