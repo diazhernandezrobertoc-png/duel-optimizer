@@ -72,3 +72,20 @@ test('consejos: meta real y nunca quitar cartas con interacción', () => {
 test('las 8 listas del meta son legales', () => {
   for (const r of meta) assert.deepEqual(D.validate({ ...D.emptyDeck(), main: r.main, extra: r.extra, side: r.side }, byId), [], r.archetype);
 });
+
+test('jugadas: todas las cartas existen y la mano decide si se puede', async () => {
+  const { LINES, namesIn, playable } = await import('../src/core/playbook');
+  const cat = JSON.parse((await import('node:fs')).readFileSync('public/data/catalog.json', 'utf8')).cards;
+  const byName = new Map<string, any>(cat.map((c: any) => [c.name, c])), byId = new Map<number, any>(cat.map((c: any) => [c.id, c]));
+  const { buildDeck } = await import('../src/core/builder');
+  const meta = JSON.parse((await import('node:fs')).readFileSync('public/data/meta.json', 'utf8'));
+  const a = await import('node:assert/strict');
+  for (const l of LINES) for (const n of namesIn(l)) a.ok(byName.has(n), `${l.id}: ${n}`);
+  const dm = LINES.find((l) => l.id === 'dm')!, cur = byName.get('Dark Magical Curtain').id, x = byName.get('Mulcharmy Fuwalos').id;
+  a.equal(playable(dm, [cur, x, x, x, x], byId), true);
+  a.equal(playable(dm, [x, x, x, x, x], byId), false);
+  const built = buildDeck([byName.get('Dark Magician')], cat, meta);
+  const all = [...built.deck.main, ...built.deck.extra];
+  const missing = namesIn(dm).filter((n) => !all.includes(byName.get(n).id) && n !== 'Mulcharmy Fuwalos');
+  console.log('DM main', built.deck.main.length, 'extra', built.deck.extra.length, 'faltan', missing);
+});

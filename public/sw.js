@@ -1,4 +1,4 @@
-// v2 diseño
+// v3 jugar
 const CACHE = 'duel-__VERSION__';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];

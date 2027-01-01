@@ -1,5 +1,5 @@
-// v2 diseño
-const CACHE = 'duel-1798789816052';
+// v3 jugar
+const CACHE = 'duel-1798807807446';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

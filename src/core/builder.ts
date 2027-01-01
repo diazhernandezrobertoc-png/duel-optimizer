@@ -3,6 +3,7 @@ import { relations, directReason } from './relations';
 import { emptyDeck, add, addError, zoneFor, limitOf } from './deck';
 import { suggestRoles } from './analyze';
 import { staples } from './advisor';
+import { LINES, namesIn } from './playbook';
 
 /** Selección editorial de genéricas habituales. NO son datos de torneos. */
 export const GENERICS = ['Ash Blossom & Joyous Spring', 'Infinite Impermanence', 'Effect Veiler', 'Nibiru, the Primal Being', 'Ghost Ogre & Snow Rabbit',
@@ -45,7 +46,13 @@ export function buildDeck(seeds: Card[], all: Card[], meta: Result[] = []) {
     if (n) picks.push({ id: card.id, qty: n, zone, reason });
   };
   for (const s of seeds) put(s, zoneFor(s) === 'extra' ? 2 : 3, 'Carta elegida por ti.');
-  const ranked = [...found.values()].filter((x) => !seeds.some((s) => s.id === x.card.id))
+  // Primero las piezas de la jugada publicada de esas cartas, para poder montarla.
+  const line = LINES.find((l) => seeds.some((s) => l.seed.includes(s.name)));
+  if (line) for (const n of namesIn(line)) {
+    const c = all.find((x) => x.name === n);
+    if (c) put(c, line.start.includes(n) ? 3 : 1, `Pieza de la jugada «${line.title}».`);
+  }
+  const ranked = [...found.values()].filter((x) => !seeds.some((s) => s.id === x.card.id) && !picks.some((p) => p.id === x.card.id))
     .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name));
   for (const x of ranked) {
     if (zoneFor(x.card) === 'extra') {

@@ -5,6 +5,7 @@ import { unpack, search, kind, displayName, cardmarketUrl, productUrl, ES_STATUS
 import * as D from '../core/deck';
 import { relations, GROUPS, type Group } from '../core/relations';
 import { atLeast, draw, monteCarlo } from '../core/prob';
+import { Duel } from './Duel';
 import { Tabs, Analyzer, Combos, Optimizer, Collection, Meta, Account, AutoDeck } from './Extra';
 import { get, put, type Stored, type Manifest, type Item } from './db';
 
@@ -59,7 +60,7 @@ function App() {
   const [decks, setDecks] = useState<Deck[]>([]);
   const [cur, setCur] = useState('');
   const [tab, setTab] = useState<'deck' | 'rel' | 'ana' | 'col' | 'more'>('deck');
-  const [ana, setAna] = useState<'score' | 'hand' | 'combo' | 'opt'>('score');
+  const [ana, setAna] = useState<'play' | 'score' | 'hand' | 'combo' | 'opt'>('play');
   const [col, setCol] = useState<'mine' | 'buy'>('mine');
   const [more, setMore] = useState<'meta' | 'account' | 'set'>('account');
   const [status, setStatus] = useState('Cargando…');
@@ -145,7 +146,8 @@ function App() {
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
-      {tab === 'ana' && <><Tabs items={[['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
+      {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
+        {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}
         {ana === 'score' && <Analyzer deck={deck} byId={byId} update={update} />}
         {ana === 'hand' && <Hands deck={deck} byId={byId} update={update} />}
         {ana === 'combo' && <Combos deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} />}

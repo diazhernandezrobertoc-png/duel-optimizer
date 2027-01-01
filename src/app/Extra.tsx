@@ -85,6 +85,14 @@ export function Combos({ deck, byId, cards }: P & { cards: Card[] }) {
   </>;
 }
 
+/** Los arquetipos más repetidos del mazo (o sus dos primeras cartas) para buscar fuera. */
+function uniqueArch(deck: Deck, byId: Map<number, Card>) {
+  const n = new Map<string, number>();
+  for (const id of deck.main) for (const a of byId.get(id)?.archetypes ?? []) n.set(a, (n.get(a) ?? 0) + 1);
+  const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a);
+  return top.length ? top : deck.main.slice(0, 2).map((id) => byId.get(id)?.name ?? '').filter(Boolean);
+}
+
 export function Optimizer({ deck, byId, update, cards }: P & { cards: Card[] }) {
   const meta = useMeta();
   const a = useMemo(() => (deck.main.length >= 5 ? advise(deck, byId, cards, meta) : undefined), [deck, byId, cards, meta]);
@@ -106,6 +114,8 @@ export function Optimizer({ deck, byId, update, cards }: P & { cards: Card[] }) 
     <h2>Conviene añadir</h2>{a.adds.length ? a.adds.map((x) => row(x, 'add')) : <p>Tu mazo ya lleva lo que juegan las listas comparadas.</p>}
     <h2>Candidatas a salir</h2>{a.removes.length ? a.removes.map((x) => row(x, 'drop')) : <p>No recomiendo quitar ninguna carta: todas tienen una interacción o función detectada.</p>}
     {!!math.length && <div className="panel"><h3>Probabilidades</h3>{math.map((x) => <p key={x.id}>Otra copia de <b>{nameOf(byId, x.id)}</b>: abrir starter pasa de {pct(x.before)} a {pct(x.swap)}.</p>)}</div>}
+    <div className="panel"><h3>Buscar este mazo en internet</h3>
+      {uniqueArch(deck, byId).map((q) => <p key={q}><a href={`https://duckduckgo.com/?q=${encodeURIComponent(`Yu-Gi-Oh TCG ${q} meta decklist`)}`} target="_blank" rel="noreferrer">Listas actuales de {q}</a></p>)}</div>
     <p><small>Consejos calculados a partir de listas publicadas y del texto de las cartas. No sustituyen probar el mazo.</small></p>
   </>;
 }

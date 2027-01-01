@@ -39,3 +39,13 @@ nav button{flex-direction:column;gap:2px;font-size:10px;padding:7px 0;border:0;b
 .text{white-space:pre-wrap}.center{text-align:center;margin-top:40vh}.print{justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
 .bar{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0}.bar span{width:34%}.bar i{height:10px;background:linear-gradient(90deg,var(--gold2),#fbe08a);border-radius:99px}.hit{display:block;width:100%;text-align:left;margin:3px 0}.line{display:block;margin:8px 0}.step{border-top:1px solid var(--line);padding:8px 0}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Duelo de práctica */
+.turns{display:flex;gap:10px}.turns button{flex:1;padding:14px;font-weight:700}.turns small{display:block;font-weight:400;opacity:.8}
+.big{width:100%;padding:16px;font-size:1.05rem;margin:12px 0}
+.hand{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.hand .art,.thumbs .art{width:100%;aspect-ratio:59/86;border-radius:8px;overflow:hidden;font-size:.65rem}
+.thumbs{display:flex;gap:8px;overflow-x:auto;margin:10px 0}.thumbs .art{width:78px;flex:0 0 78px}
+.play .step{font-size:1.1rem;line-height:1.55}.play .row{display:flex;gap:10px}.play .row button{flex:1;padding:14px}
+.progress{height:6px;border-radius:6px;background:#ffffff18;margin:10px 0}.progress i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#caa04a,#f5d67b);transition:width .25s}
+.steps li{margin-bottom:10px;line-height:1.45}.end{border:1px solid #caa04a;border-radius:12px;padding:12px;margin-top:12px}
+button.link{background:none;border:0;text-decoration:underline;color:inherit;padding:10px 0}

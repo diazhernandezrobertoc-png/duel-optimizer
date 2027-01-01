@@ -65,3 +65,9 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - La pestaña «Consejos» ya no usa un modelo de IA: sugiere a partir de 8 listas reales del Top 8 de la YCS Bolonia (05-12-2026, https://ygoprodeck.com/tournament/ycs-bologna-5409) y, si el mazo no coincide con ninguna, a partir del texto y arquetipo de las cartas. No propone quitar cartas con interacción o función.
 - El meta son 8 listas de un solo torneo y no se actualiza solo.
 - Rediseño visual y corrección del texto de péndulo de 374 cartas.
+
+## Duelo de práctica (01-01-2027)
+
+- «Analizar → Jugar»: primero (5) o segundo (6), mano al azar y jugada paso a paso.
+- Jugadas resumidas de ygolab.net y nickllages.github.io/angelechy-guide para Angelechy, Mago Oscuro, Maliss, Elfnote, Artmage, Radiant Typhoon y Ojos Azules. No se han comprobado en un simulador de reglas.
+- Solo Angelechy tiene jugada publicada yendo segundo. Otros mazos no tienen guía.
