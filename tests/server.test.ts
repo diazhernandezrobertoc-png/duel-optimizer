@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import worker from '../server/worker.js';
 
 const db = new DatabaseSync(':memory:');
-db.exec(readFileSync('server/schema.sql', 'utf8'));
+for (const f of ['schema', 'community', 'market', 'tiendas', 'comunidad2', 'seguridad']) db.exec(readFileSync(`server/${f}.sql`, 'utf8'));
 const DB = { prepare: (sql: string) => { let a: any[] = []; const s: any = {
   bind: (...x: any[]) => { a = x.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return s; },
   first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => db.prepare(sql).run(...a) }; return s; } };

@@ -1,10 +1,14 @@
 // Worker independiente "duel-optimizer": archivos, imágenes, cuentas con aprobación, administración y Claude.
-import { community, Hub } from './community.js';
+import { community, signal, Hub } from './community.js';
 import { market, forget } from './market.js';
 import { shopAdmin, program } from './shop.js';
+import { judges, judgesAdmin, forgetJudge, releaseLate } from './jueces.js';
+import { tournaments, forgetPlayer } from './torneos.js';
+import { wall, forgetWall } from './muro.js';
+import { daily, personal, report, statusAdmin } from './mantenimiento.js';
 import { banFile, dataAdmin, dataBase, sync } from './datos.js';
 export { Hub };
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', png: 'image/png', jpg: 'image/jpeg', ico: 'image/x-icon', webmanifest: 'application/manifest+json', woff: 'font/woff', txt: 'text/plain; charset=utf-8' };
 const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 const fail = (status, error) => json({ error }, status);
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -45,7 +49,15 @@ async function allow(env, key, max) {
   return row.n <= max;
 }
 const log = (env, actor, target, action, detail = '', prev = '', reason = '') => run(env, 'insert into events(ts, actor, target, action, detail, prev, reason) values(?,?,?,?,?,?,?)', Date.now(), actor, target, action, detail, prev, reason);
-const notify = (env, user, text) => run(env, 'insert into notifications(user_id, ts, text, seen) values(?,?,?,0)', user, Date.now(), text);
+const notify = async (env, user, text) => { await run(env, 'insert into notifications(user_id, ts, text, seen) values(?,?,?,0)', user, Date.now(), text); await signal(env, [user], { t: 'note' }); };
+/** Tras un cambio, avisa a los conectados de qué tema ha cambiado. Nunca lleva contenido: cada uno lo pide con sus permisos. */
+async function announce(env, request, path, r) {
+  if (request.method !== 'POST' || r.status !== 200 || /^\/api\/m\/(cart|for-sale|accept|collection|shop\/(seen|import|profile))/.test(path)) return r;
+  const m = path.match(/^\/api\/(\w)\/(\w+)(?:\/(\d+))?/), k = { m: ['market'], j: ['judges'], t: m[3] ? ['event:' + m[3], 'events'] : ['events'], p: m[2] === 'posts' && m[3] ? ['post:' + m[3]] : ['feed'] }[m[1]];
+  // Jueces y torneos avisan a muchas personas a la vez desde la base de datos.
+  for (const x of [...k.map((v) => ({ t: 'changed', k: v })), ...(['j', 't'].includes(m[1]) ? [{ t: 'note' }] : [])]) await signal(env, '*', x);
+  return r;
+}
 const setting = async (env, k, d) => (await one(env, 'select v from settings where k = ?', k))?.v ?? d;
 
 function addMonths(ms, n) {
@@ -110,6 +122,7 @@ async function adminAction(env, me, id, body) {
   await run(env, `update users set ${keys.map((k) => k + ' = ?').join(', ')} where id = ?`, ...keys.map((k) => set[k]), id);
   if (action === 'block' || action === 'password') await run(env, 'delete from sessions where user_id = ?', id);
   if (['suspend', 'reject', 'block', 'password', 'pending'].includes(action)) await hangUp(env, id);
+  if (action === 'role' && body.role === 'admin') await run(env, 'update sessions set expires = min(expires, ?) where user_id = ?', now + 7 * DAY, id);
   if (msg) await notify(env, id, msg);
   const prev = action === 'role' ? u.role : set.expires ? (u.expires ? fecha(u.expires) : 'sin caducidad') : set.status ? u.status : '';
   await log(env, me.name, u.name, action, action === 'role' ? body.role : set.expires ? fecha(set.expires) : '', prev, String(body.reason ?? '').trim().slice(0, 300));
@@ -164,7 +177,7 @@ async function removeAccount(env, me) {
     ["update c_messages set text = '', deleted = 1, file_id = null, share = null where author = ?", id],
     ['delete from c_blocks where user_id = ? or blocked = ?', id, id],
     ...['c_members', 'c_member_roles', 'c_bans', 'c_reads', 'c_prefs', 'c_notifs', 'c_profiles', 'saves', 'notifications', 'badges', 'sessions'].map((t) => [`delete from ${t} where user_id = ?`, id]),
-    ...forget(id),
+    ...forgetJudge(id), ...forgetPlayer(id), ...forgetWall(id), ...forget(id),
     ['delete from settings where k in (?, ?)', 'rec:' + id, 'saludo:' + id],
     ['update events set actor = ? where actor = ?', gone, me.name], ['update events set target = ? where target = ?', gone, me.name],
     ["delete from users where id = ? and role <> 'owner'", id],
@@ -174,14 +187,18 @@ async function removeAccount(env, me) {
 }
 
 /** Corta las conexiones en vivo de una cuenta. */
+const live = (env) => env.HUB?.get(env.HUB.idFromName('main')).fetch('https://hub/online').then((r) => r.json()).catch(() => []) ?? [];
 const hangUp = (env, id) => env.HUB?.get(env.HUB.idFromName('main')).fetch('https://hub/close', { method: 'POST', body: JSON.stringify({ users: [id] }) }).catch(() => {});
+/** Las cuentas con poder sobre otras duran menos conectadas. */
+const SESSION = (u) => (u.role === 'user' ? 90 : 7);
+const CONFIRM = 30 * 60000;
 const startSession = async (env, u) => {
   const token = random();
-  await run(env, 'insert into sessions(token_hash, user_id, expires) values(?,?,?)', await sha(token), u.id, Date.now() + 90 * DAY);
+  await run(env, 'insert into sessions(token_hash, user_id, expires, confirmed) values(?,?,?,?)', await sha(token), u.id, Date.now() + SESSION(u) * DAY, Date.now());
   await run(env, 'delete from sessions where expires <= ?', Date.now());
   // Los contadores de intentos llevan la dirección IP: solo se conservan hasta el día siguiente.
   await run(env, "delete from limits where (k like 'auth:%' or k like 'alta:%') and cast(substr(k, -5) as integer) < ?", Math.floor(Date.now() / DAY) - 1);
-  return json({ user: pub(u) }, 200, setCookie(token, 90 * 86400));
+  return json({ user: pub(u) }, 200, setCookie(token, SESSION(u) * 86400));
 };
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const plain = (code) => String(code ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -274,12 +291,20 @@ async function picture(request, env, id) {
   return new Response(new Uint8Array(row.body), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'no-cache' } });
 }
 
+/** Freno rápido en memoria: 150 peticiones cada 10 segundos por sesión, 400 por dirección sin sesión. No sustituye a los límites diarios. */
+const pace = new Map();
+function busy(k, max) { const t = Math.floor(Date.now() / 10000), x = pace.get(k); if (pace.size > 5000) pace.clear(); if (x?.t === t) return ++x.n > max; pace.set(k, { t, n: 1 }); return false; }
+
 async function api(request, env, path) {
   const method = request.method, url = new URL(request.url);
   // Otro sitio no puede usar tu sesión: los cambios solo se aceptan desde la propia app.
   if (method !== 'GET' && request.headers.get('origin') !== url.origin) return fail(403, 'Origen no permitido.');
   const ip = request.headers.get('cf-connecting-ip') ?? 'local';
-  const body = async () => { const t = await request.text(); if (t.length > 900000) throw new Error('grande'); return JSON.parse(t || '{}'); };
+  const body = async () => { const t = await request.text(); if (t.length > 900000) throw Object.assign(new Error('La petición es demasiado grande.'), { status: 413 }); try { return JSON.parse(t || '{}') ?? {}; } catch { throw Object.assign(new Error('Datos no válidos.'), { status: 400 }); } };
+  if (Number(request.headers.get('content-length') ?? 0) > 2100000) return fail(413, 'La petición es demasiado grande.');
+  if (busy(cookieOf(request)?.slice(0, 16) ?? ip, env.PACE ?? (cookieOf(request) ? 150 : 400))) return fail(429, 'Vas demasiado rápido. Espera unos segundos.');
+  // Fallos de la pantalla: sin cuenta, sin contenido y con límite.
+  if (path === '/api/error' && method === 'POST') { const b = await body(); if (await allow(env, 'error:' + ip, 20)) await report(env, 'app ' + b.at, b.msg, { notify }); return json({ ok: true }); }
 
   // Lo que la pantalla de acceso necesita saber antes de iniciar sesión.
   if (path === '/api/config' && method === 'GET') return json({ turnstile: env.TURNSTILE_SITEKEY ?? '', registro: (await setting(env, 'registro', '1')) === '1', titular: await setting(env, 'titular', ''), contacto: await setting(env, 'contacto', '') });
@@ -292,6 +317,9 @@ async function api(request, env, path) {
     const name = String(email ?? '').trim().toLowerCase();
     if (!name || name.length > 100 || !/^[0-9a-f]{64}$/.test(password ?? '')) return fail(400, 'Datos no válidos.');
     let u = await one(env, 'select * from users where name = ?', name);
+    // Por cuenta se cuentan solo los fallos, vengan de donde vengan.
+    const tries = 'fallos:' + (await sha(name)).slice(0, 24), failed = async () => { await allow(env, tries, 0); };
+    if (u && ((await one(env, 'select n from limits where k = ?', `${tries}:${Math.floor(Date.now() / DAY)}`))?.n ?? 0) >= 50) return fail(429, 'Demasiados intentos fallidos en esta cuenta. Prueba mañana o usa tu código de recuperación.');
     if (path === '/api/register') {
       // Las cuentas nuevas usan correo; las anteriores, con nombre de usuario, se siguen reconociendo.
       if (!u && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name)) return fail(400, 'Escribe un correo válido.');
@@ -307,7 +335,7 @@ async function api(request, env, path) {
       if (u) {
         // El propietario puede convertir su cuenta ya existente: necesita el código y la contraseña de esa cuenta.
         if (role !== 'owner') return fail(409, 'Ya existe una cuenta con ese correo.');
-        if ((await derive(password, u.salt)) !== u.hash) return fail(401, 'Ya tienes una cuenta con ese correo: escribe su contraseña.');
+        if ((await derive(password, u.salt)) !== u.hash) { await failed(); return fail(401, 'Ya tienes una cuenta con ese correo: escribe su contraseña.'); }
         id = u.id;
         await run(env, "update users set role = 'owner', status = 'active', activated = ?, expires = null where id = ?", now, id);
         await log(env, name, name, 'owner');
@@ -321,7 +349,8 @@ async function api(request, env, path) {
       }
       u = await one(env, 'select * from users where id = ?', id);
     } else {
-      if (!u || (await derive(password, u.salt)) !== u.hash) return fail(401, 'Correo o contraseña incorrectos.');
+      // Se hace el mismo trabajo exista o no la cuenta, para no delatar qué correos están registrados.
+      if ((await derive(password, u?.salt ?? 'sin-cuenta')) !== (u?.hash ?? '')) { await failed(); return fail(401, 'Correo o contraseña incorrectos.'); }
       if (u.status === 'blocked') return fail(403, 'Esta cuenta está bloqueada.');
     }
     return startSession(env, u);
@@ -364,6 +393,15 @@ async function api(request, env, path) {
     });
   }
   if (path === '/api/notifications/read' && method === 'POST') { await run(env, 'update notifications set seen = 1 where user_id = ?', me.id); return json({ ok: true }); }
+  // Quien tenga un móvil abierto no puede ir probando contraseñas.
+  if (['/api/password', '/api/recovery', '/api/account/delete', '/api/confirm'].includes(path) && method === 'POST' && !(await allow(env, 'clave:' + me.id, 20))) return fail(429, 'Demasiados intentos hoy. Prueba mañana.');
+  if (path === '/api/confirm' && method === 'POST') {
+    const { password } = await body(); if ((await derive(String(password), me.salt)) !== me.hash) return fail(403, 'La contraseña no es correcta.');
+    await run(env, 'update sessions set confirmed = ? where token_hash = ?', Date.now(), await sha(cookieOf(request))); return json({ ok: true });
+  }
+  if (path === '/api/sessions' && method === 'GET') return json({ n: (await one(env, 'select count(*) as n from sessions where user_id = ? and expires > ?', me.id, Date.now())).n });
+  if (path === '/api/sessions' && method === 'POST') { await run(env, 'delete from sessions where user_id = ? and token_hash <> ?', me.id, await sha(cookieOf(request))); await hangUp(env, me.id); return json({ ok: true }); }
+  if (path === '/api/account/export' && method === 'POST') { if (!(await allow(env, 'exportar:' + me.id, 5))) return fail(429, 'Ya has descargado tus datos varias veces hoy.'); return json(await personal(env, me)); }
   if (path === '/api/password' && method === 'POST') {
     const { old, next } = await body();
     if (!/^[0-9a-f]{64}$/.test(next ?? '') || (await derive(String(old), me.salt)) !== me.hash) return fail(403, 'La contraseña actual no es correcta.');
@@ -416,10 +454,17 @@ async function api(request, env, path) {
   }
 
   if (path.startsWith('/api/c/')) return community(request, env, me);
-  if (path.startsWith('/api/m/')) return market(request, env, me, { allow, notify, log });
+  if (path.startsWith('/api/j/')) return announce(env, request, path, await judges(request, env, me, { allow, notify, log }));
+  if (path.startsWith('/api/t/')) return announce(env, request, path, await tournaments(request, env, me, { allow, notify, log }));
+  if (path.startsWith('/api/p/')) return announce(env, request, path, await wall(request, env, me, { allow, notify, log }));
+  if (path.startsWith('/api/m/')) return announce(env, request, path, await market(request, env, me, { allow, notify, log }));
   if (path === '/api/claude') return owner ? claude(request, env) : fail(403, 'Solo el propietario.');
   if (path.startsWith('/api/admin/')) {
     if (!staff) return fail(403, 'Sin permiso.');
+    // Los cambios de administración piden la contraseña otra vez si ha pasado media hora.
+    if (method === 'POST' && ((await one(env, 'select confirmed from sessions where token_hash = ?', await sha(cookieOf(request))))?.confirmed ?? 0) < Date.now() - CONFIRM) return json({ error: 'Confirma tu contraseña para seguir.', confirm: me.name }, 428);
+    if (path === '/api/admin/status') return owner ? statusAdmin(request, env, me, { allow, notify, log }, (await live(env)).length) : fail(403, 'Solo el propietario.');
+    if (path === '/api/admin/judges') return owner ? judgesAdmin(request, env, me, { allow, notify, log }) : fail(403, 'Solo el propietario.');
     if (path === '/api/admin/datos') return owner ? dataAdmin(request, env, me, { allow, notify, log }) : fail(403, 'Solo el propietario.');
     if (path === '/api/admin/shops' || path === '/api/admin/shops/config') return owner ? shopAdmin(request, env, me, { allow, notify, log }, path.endsWith('config')) : fail(403, 'Solo el propietario.');
     if (path.startsWith('/api/admin/market/')) return market(request, env, me, { allow, notify, log }, true);
@@ -493,8 +538,9 @@ function secure(response, url) {
   h.set('x-frame-options', 'DENY');
   h.set('referrer-policy', 'no-referrer');
   h.set('permissions-policy', 'camera=(), microphone=(), geolocation=()');
+  h.set('cross-origin-opener-policy', 'same-origin');
   if (!h.has('content-security-policy')) h.set('content-security-policy',
-    `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' wss://${url.host}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
+    `default-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' wss://${url.host}; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
   return response;
 }
 
@@ -521,7 +567,9 @@ async function handle(request, env) {
     if (!r.ok) return new Response('No encontrado', { status: 404 });
     return new Response(r.body, { headers: { 'content-type': TYPES[file.split('.').pop()] ?? 'application/octet-stream', 'cache-control': 'no-cache' } });
   } catch (e) {
+    if (e?.status && e.status < 500) return fail(e.status, e.message);
     // Sin datos de la petición: solo dónde y qué ha fallado.
+    await report(env, `servidor ${request.method} ${path.replace(/\d+/g, 'N')}`, e?.message, { notify }).catch(() => {});
     console.error(request.method, path, e?.message);
     return fail(500, 'Error del servidor.');
   }
@@ -532,5 +580,5 @@ export default {
     return secure(await handle(request, env), new URL(request.url));
   },
   /** Cada hora: lista oficial y catálogo. */
-  async scheduled(event, env) { await sync(env, { allow, notify, log }, event.scheduledTime); },
+  async scheduled(event, env) { await sync(env, { allow, notify, log }, event.scheduledTime); await releaseLate(env, event.scheduledTime); if (env.IMG) await daily(env, { allow, notify, log }, event.scheduledTime); },
 };

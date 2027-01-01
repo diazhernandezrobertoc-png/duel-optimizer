@@ -7,6 +7,9 @@ import { NewsAdmin } from './News';
 import { MarketAdmin } from './market/MarketAdmin';
 import { ShopAdmin } from './market/ShopAdmin';
 import { DataAdmin } from './DataAdmin';
+import { StatusAdmin } from './StatusAdmin';
+import { JudgeAdmin } from './JudgeAdmin';
+import { WallAdmin } from './Wall';
 
 const DURATIONS: [string, Record<string, unknown>][] = [['30 días', { days: 30 }], ['3 meses', { months: 3 }], ['6 meses', { months: 6 }], ['1 año', { months: 12 }]];
 const soon = (u: User) => u.state === 'active' && !!u.expires && u.expires - Date.now() < 7 * 864e5;
@@ -71,7 +74,7 @@ function Requests() {
         {b.status === 'verified' && <button className="danger" onClick={() => act(b, 'revoke', 'Motivo para retirarla (la persona lo verá):')}>Retirar</button>}</div></div>)}</>;
 }
 
-type Section = 'market' | 'shops' | 'datos' | 'badges' | 'users' | 'stats' | 'news' | 'config' | 'claude';
+type Section = 'market' | 'shops' | 'datos' | 'judges' | 'wall' | 'status' | 'badges' | 'users' | 'stats' | 'news' | 'config' | 'claude';
 export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck: Deck; reload: () => void }) {
   const owner = me.user.role === 'owner';
   const [section, setSection] = useState<Section>('users'), [users, setUsers] = useState<User[]>([]), [filter, setFilter] = useState('all'), [q, setQ] = useState(''), [msg, setMsg] = useState('');
@@ -84,7 +87,7 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
   }, [section]);
   const test = FILTERS.find((f) => f[0] === filter)![2];
   const shown = users.filter((u) => (q ? u.email.includes(q.toLowerCase()) : test(u)));
-  const items: [Section, string][] = [['users', 'Usuarios'], ['market', 'Mercado'], ...(owner ? [['shops', 'Tiendas'], ['badges', 'Solicitudes']] as [Section, string][] : []), ['stats', 'Actividad'], ['news', 'Novedades'], ...(owner ? [['datos', 'Datos del juego'], ['config', 'Ajustes'], ['claude', 'Claude IA']] as [Section, string][] : [])];
+  const items: [Section, string][] = [['users', 'Usuarios'], ['market', 'Mercado'], ['wall', 'Publicaciones'], ...(owner ? [['shops', 'Tiendas'], ['judges', 'Jueces'], ['badges', 'Solicitudes']] as [Section, string][] : []), ['stats', 'Actividad'], ['news', 'Novedades'], ...(owner ? [['datos', 'Datos del juego'], ['status', 'Estado'], ['config', 'Ajustes'], ['claude', 'Claude IA']] as [Section, string][] : [])];
   return <>
     <div className="banner"><small>Privado</small><h3>{owner ? 'Panel de propietario' : 'Panel de administración'}</h3></div>
     <Tabs items={items} value={section} onChange={(s) => { setSection(s); setMsg(''); }} />
@@ -95,6 +98,9 @@ export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck
       <div className="chips">{FILTERS.slice(5).map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setQ(''); }}>{l}</button>)}<button onClick={load}>Actualizar</button></div>
       {shown.length ? shown.map((u) => <UserCard key={u.id + u.status + u.expires} u={u} me={me.user} reload={load} />) : <p className="mute">No hay usuarios en esta lista.</p>}</>}
     {section === 'market' && <MarketAdmin owner={owner} cards={cards} />}
+    {section === 'wall' && <WallAdmin />}
+    {section === 'judges' && owner && <JudgeAdmin />}
+    {section === 'status' && owner && <StatusAdmin />}
     {section === 'datos' && owner && <DataAdmin />}
     {section === 'shops' && owner && <ShopAdmin />}
     {section === 'badges' && owner && <Requests />}

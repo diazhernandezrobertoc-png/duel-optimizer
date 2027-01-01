@@ -9,11 +9,11 @@ const KNOW: [string, string, SectionId][] = [
   ['Construye tus propios mazos', 'Busca en el catálogo TCG y ordena Main, Extra y Side.', 'deck'],
   ['Analiza y mejora tus estrategias', 'Consistencia, probabilidades y puntos débiles.', 'opt'],
   ['Descubre interacciones entre cartas', 'Desde una carta, encuentra las que trabajan con ella.', 'combo'],
-  ['Aprende y consulta reglas', 'Con jueces verificados. En preparación.', 'rules'],
+  ['Aprende y consulta reglas', 'Reglas con su fuente y consultas anónimas a jueces verificados.', 'rules'],
   ['Utiliza herramientas en tus duelos', 'DUEL ARENA en la mesa y práctica guiada antes de jugar.', 'arena'],
   ['Comparte estrategias', 'Servidores, canales y mazos compartidos.', 'community'],
   ['Compra y vende cartas', 'Mercado entre duelistas con la rareza y la versión exactas.', 'market'],
-  ['Descubre torneos y eventos', 'De tiendas y de DUEL OPTIMIZER. En preparación.', 'tournaments'],
+  ['Descubre torneos y eventos', 'Inscripción, mesas, resultados y clasificación.', 'tournaments'],
 ];
 const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 
@@ -73,7 +73,7 @@ export function Landing() {
         <div><em>Ejemplo · Mazo compartido</em><b>Mi mazo de torneo</b><p className="fan"><i /><i /><i /><i /><i /></p><small>Main 40 · Extra 15 · Side 15</small></div>
         <div><em>Ejemplo · Servidor</em><b>Club de duelo</b><p className="chans"># general<br /># estrategias<br /># dudas-de-reglas</p></div>
         <div><em>Ejemplo · Publicación</em><p className="bubble">He cambiado dos cartas del Side. ¿Cómo lo veis?</p><p className="bubble mine">Comparte la lista y la miramos.</p></div>
-        <div><em>Ejemplo · Torneo (en preparación)</em><b>Torneo local del sábado</b><small>Organizado por una tienda verificada</small></div>
+        <div><em>Ejemplo · Torneo</em><b>Torneo local del sábado</b><small>Organizado por una tienda verificada</small></div>
       </div>
       <a className="gold big" href="#/registro">Crear cuenta para entrar en la comunidad</a>
     </section>

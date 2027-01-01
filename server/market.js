@@ -8,6 +8,8 @@ export const q = (env, sql, ...a) => env.DB.prepare(sql).bind(...a);
 export const one = (env, sql, ...a) => q(env, sql, ...a).first();
 export const run = (env, sql, ...a) => q(env, sql, ...a).run();
 export const many = async (env, sql, ...a) => (await q(env, sql, ...a).all()).results;
+/** Convierte los «fail» de cualquier punto de una ruta en su respuesta. */
+export const safe = (f) => async (...a) => { try { return await f(...a); } catch (e) { if (e.status) return json({ error: e.message }, e.status); throw e; } };
 export const clean = (s, n) => String(s ?? '').trim().slice(0, n);
 export const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 export const fold = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

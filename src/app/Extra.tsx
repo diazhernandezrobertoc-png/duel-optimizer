@@ -198,6 +198,12 @@ function Badges({ me, reload }: { me: Me; reload: () => void }) {
         <button className="gold" disabled={about.trim().length < 20} onClick={() => send({ kind, about }, 'Solicitud enviada.')}>Enviar solicitud</button></>}</>}
     {msg && <p role="status">{msg}</p>}</div>;
 }
+/** Derechos sobre los propios datos y control de las sesiones abiertas. */
+function MyData() {
+  const [n, setN] = useState(0), [msg, setMsg] = useState(''); useEffect(() => { req('api/sessions').then((r) => r.status === 200 && setN(r.j.n)); }, []);
+  const save = async () => { const r = await req('api/account/export', 'POST', {}); if (r.status !== 200) return setMsg(r.j.error); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(r.j, null, 1)], { type: 'application/json' })); a.download = 'mis-datos-duel-optimizer.json'; a.click(); setMsg('Descargado.'); };
+  return <div className="panel"><h3>Privacidad y seguridad</h3><p className="mute">Tienes {n || 1} sesión(es) abierta(s).</p><div className="row wrap"><button onClick={async () => { const r = await req('api/sessions', 'POST', {}); setN(1); setMsg(r.status === 200 ? 'Se han cerrado las demás sesiones.' : r.j.error); }} disabled={n < 2}>Cerrar las demás sesiones</button><button onClick={save}>Descargar mis datos</button><a className="btn" href="#/legal-privacidad">Legal y privacidad</a></div>{msg && <p role="status">{msg}</p>}</div>;
+}
 function DeleteAccount({ me }: { me: Me }) {
   const [pass, setPass] = useState(''), [msg, setMsg] = useState('');
   const go = async () => {
@@ -242,6 +248,7 @@ export function Account({ me, reload }: { me: Me; reload: () => void }) {
       <input type="password" placeholder="Contraseña actual" value={old} onChange={(e) => setOld(e.target.value)} />
       <input type="password" placeholder="Contraseña nueva" value={next} onChange={(e) => setNext(e.target.value)} />
       <button onClick={change}>Cambiar</button></details>
+    <MyData />
     {u.role !== 'owner' && <DeleteAccount me={me} />}
     {msg && <p className="notice">{msg}</p>}</>;
 }

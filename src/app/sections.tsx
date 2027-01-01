@@ -14,14 +14,14 @@ export const SECTIONS: Section[] = [
     long: ['Guarda y repasa tus líneas', 'Duelo de práctica guiado, yendo primero o segundo', 'Probabilidad de abrir tus jugadas'] },
   { id: 'arena', name: 'DUEL ARENA', ready: true, short: 'Puntos de vida, dado, moneda, temporizador, turnos y fases para duelos presenciales.',
     long: ['Calculadora de puntos de vida con historial y deshacer', 'Dado, moneda, temporizador y contadores', 'Turnos y fases, y duelos guardados'] },
-  { id: 'rules', name: 'Reglas y Jueces', ready: false, short: 'Consultas de reglas, situaciones de juego y asistencia de jueces verificados.',
-    long: ['Consultas sobre situaciones concretas con sus cartas', 'Respuestas con explicación y base oficial', 'Jueces verificados antes de poder responder'] },
+  { id: 'rules', name: 'Reglas y Jueces', ready: true, short: 'Busca una regla o pregunta a un juez verificado sin que sepa quién eres.',
+    long: ['Reglas resumidas con la página del documento oficial', 'Consultas con las cartas y el momento exacto de la jugada', 'Respuestas con veredicto, explicación y fundamentos'] },
   { id: 'community', name: 'Comunidad', ready: true, short: 'Servidores, canales, mensajes y mazos compartidos entre duelistas.',
     long: ['Perfiles de duelista y mensajes privados', 'Servidores con canales', 'Comparte tus mazos en las conversaciones'] },
   { id: 'market', name: 'Mercado', ready: true, short: 'Compra y vende cartas entre duelistas, con la versión exacta de cada una.',
     long: ['Tu colección privada, con rareza, edición y estado de cada copia', 'Anuncios, ofertas y contraofertas con su conversación', 'Cartas relacionadas que están a la venta', 'El pago y la entrega los acordáis vosotros: la app no cobra'] },
-  { id: 'tournaments', name: 'Torneos', ready: false, short: 'Torneos y eventos de tiendas y de DUEL OPTIMIZER.',
-    long: ['Calendario de torneos y eventos', 'Organizados por tiendas verificadas y por DUEL OPTIMIZER'] },
+  { id: 'tournaments', name: 'Torneos', ready: true, short: 'Inscríbete, mira tu mesa y sigue la clasificación de torneos presenciales.',
+    long: ['Creados por organizadores verificados y por DUEL OPTIMIZER', 'Rondas suizas o eliminatoria, con emparejamiento automático', 'Resultados confirmados por los dos jugadores'] },
 ];
 
 /* Una pequeña escena propia para cada área. Sin arte de cartas ni imágenes de terceros. */

@@ -8,10 +8,23 @@ export const KINDS: Record<Kind, string> = { judge: 'Juez', store: 'Tienda', cre
 export const BADGE_STATE = { pending: 'En revisión', verified: 'Verificada', rejected: 'Rechazada', revoked: 'Retirada', info: 'Falta información', suspended: 'Suspendida' };
 export interface Me { badges?: Badge[]; recovery?: boolean; greeting?: Greeting; user: User; contact: string; pending: number; notifications: { id: number; ts: number; text: string; seen: number }[]; news: News[] }
 
+let asking: Promise<boolean> | undefined;
+/** Las acciones de administración piden la contraseña si hace rato que no se escribe. */
+function askPassword(email: string): Promise<boolean> {
+  return asking ??= new Promise<boolean>((done) => {
+    const d = document.createElement('dialog'); d.className = 'confirmpass'; d.innerHTML = '<form method="dialog"><h3>Confirma que eres tú</h3><p>Escribe tu contraseña para hacer cambios de administración. Vale durante 30 minutos.</p><input type="password" autocomplete="current-password" aria-label="Tu contraseña" required><p class="warn" role="alert"></p><div class="duo"><button type="button">Cancelar</button><button class="gold" type="submit">Confirmar</button></div></form>';
+    const end = (v: boolean) => { d.remove(); asking = undefined; done(v); }, input = d.querySelector('input')!, warn = d.querySelector('.warn')!;
+    d.querySelector('button')!.onclick = () => end(false); d.oncancel = () => end(false);
+    d.querySelector('form')!.onsubmit = async (e) => { e.preventDefault(); warn.textContent = 'Comprobando…'; const r = await req('api/confirm', 'POST', { password: await stretch(email, input.value) }); if (r.status === 200) end(true); else { warn.textContent = r.j.error; input.value = ''; } };
+    document.body.append(d); d.showModal(); input.focus();
+  });
+}
 export async function req(path: string, method = 'GET', body?: unknown): Promise<{ status: number; j: any }> {
   try {
     const r = await fetch(path, { method, credentials: 'same-origin', cache: 'no-store', body: body ? JSON.stringify(body) : undefined, headers: body ? { 'content-type': 'application/json' } : {} });
-    return { status: r.status, j: await r.json().catch(() => ({ error: 'Respuesta no válida del servidor.' })) };
+    const j = await r.json().catch(() => ({ error: 'Respuesta no válida del servidor.' }));
+    if (r.status === 428 && j.confirm && await askPassword(j.confirm)) return req(path, method, body);
+    return { status: r.status, j };
   } catch { return { status: 0, j: { error: 'Sin conexión con el servidor.' } }; }
 }
 /** La contraseña no sale del dispositivo: se envía una clave derivada. */

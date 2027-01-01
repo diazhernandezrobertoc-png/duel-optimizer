@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import worker from '../server/worker.js';
 import { d1 } from './d1';
-const { db, DB, stats } = d1(), sha = (s: string) => createHash('sha256').update(s).digest('hex'), env: any = { DB, SRC_BASE: 'https://src', OWNER_CODE_HASH: sha('C') };
+const { db, DB, stats } = d1(), sha = (s: string) => createHash('sha256').update(s).digest('hex'), env: any = { PACE: 1e9, DB, SRC_BASE: 'https://src', OWNER_CODE_HASH: sha('C') };
 globalThis.fetch = (async (u: any) => { const f = 'public' + new URL(String(u)).pathname; return existsSync(f) ? new Response(readFileSync(f)) : new Response('', { status: 404 }); }) as any;
 let most = 0;
 const call = async (path: string, c?: string, body?: any, origin = 'https://a.test') => { stats.queries = 0; const r = await worker.fetch(new Request('https://a.test' + path, { method: body ? 'POST' : 'GET', redirect: 'manual', body: body && JSON.stringify(body), headers: { ...(c ? { cookie: c } : {}), ...(body ? { origin } : {}) } }), env); most = Math.max(most, stats.queries); return { s: r.status, c: r.headers.get('set-cookie')?.split(';')[0], h: r.headers, j: await r.json().catch(() => null) as any }; };

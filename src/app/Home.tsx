@@ -4,8 +4,9 @@ import { day, left, type Me } from './session';
 import { SECTIONS, Scene, type SectionId } from './sections';
 import { NewsCard } from './News';
 
-export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market';
+export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market' | 'rules' | 'tournaments' | 'feed';
 const MORE: [Dest, string, string, string][] = [
+  ['feed', 'Publicaciones y mazos', 'Lo que comparten otros duelistas.', 'M4 5h16v11H9l-5 4zM8 9h8M8 12h5'],
   ['play', 'Duelo de práctica', 'Practica tu apertura paso a paso.', 'M7 5l12 7-12 7z'],
   ['score', 'Analizador de mazos', 'Consistencia y puntos débiles.', 'M4 20V10M10 20V4M16 20v-7M22 20H2'],
   ['hand', 'Simulador de manos', 'Probabilidades y manos de prueba.', 'M7 3h10v18H7zM3 6l2 13M21 6l-2 13'],
@@ -39,7 +40,7 @@ export function Home({ me, decks, go, openDeck, read, unreadChat }: { me: Me; de
       <section><h2>Últimos mazos</h2>{recent.map((d) => <button key={d.id} className="recent" onClick={() => openDeck(d.id)}><b>{d.name}</b><small>Main {d.main.length} · Extra {d.extra.length} · Side {d.side.length}{d.updated ? ` · ${day(d.updated)}` : ''}</small></button>)}</section>
       <section><h2>Actividad reciente</h2>{activity.map((a, i) => <p className="event" key={i}><small>{day(a.ts)}</small><br />{a.text}</p>)}{!activity.length && <p className="mute">Aquí verás tus últimos cambios.</p>}</section>
       <section id="notificaciones"><h2>Notificaciones</h2>{me.notifications.length ? <>{me.notifications.slice(0, 6).map((n) => <div className={'panel' + (n.seen ? '' : ' unread')} key={n.id}><small>{day(n.ts)}</small><p>{n.text}</p></div>)}{!!unread && <button onClick={read}>Marcar como leídas</button>}</> : <p className="mute">No tienes notificaciones.</p>}</section>
-      <section><h2>Comunidad</h2><p className="mute">{unreadChat ? `Tienes ${unreadChat} mensaje(s) sin leer.` : 'Habla con otros duelistas y comparte tus mazos.'}</p><button className="wide" onClick={() => go('community')}>Entrar en la comunidad</button></section>
+      <section><h2>Comunidad</h2><p className="mute">{unreadChat ? `Tienes ${unreadChat} mensaje(s) sin leer.` : 'Habla con otros duelistas y comparte tus mazos.'}</p><button className="wide" onClick={() => go('feed')}>Publicaciones y mazos</button><button className="wide" onClick={() => go('community')}>Servidores y mensajes</button></section>
     </div>
     <h2>Novedades</h2>{me.news.length ? <div className="newsgrid">{me.news.slice(0, 4).map((n) => <NewsCard key={n.id} n={n} />)}</div> : <p className="mute">No hay novedades publicadas.</p>}
   </div>;

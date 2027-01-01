@@ -11,6 +11,10 @@ import { Community } from './community/Community';
 import { Home, type Dest } from './Home';
 import { Admin } from './Admin';
 import { Arena } from './Arena';
+import { Rules } from './Rules';
+import { Tournaments } from './Tournaments';
+import { Wall } from './Wall';
+import { useLive, useLiveConnection } from './live';
 import { Market, useTrader, type View as MarketView } from './market/Market';
 import { Mine, AddToCollection } from './market/Mine';
 import { Footer } from './Pages';
@@ -54,7 +58,7 @@ function Art({ c }: { c: Card }) {
 /** Legalidad en el Constructor: prohibida, máximo una o máximo dos. No se usa en el Mercado ni en la colección. */
 const BanMark = ({ c, over }: { c: Card; over?: boolean }) => (c.ban === 'Unlimited' && !over ? null : <span className={'banmark ' + c.ban.toLowerCase() + (over ? ' over' : '')} role="img" aria-label={BAN[c.ban] + (over ? '. Sobran copias' : '')}>{c.ban === 'Forbidden' ? <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></svg> : D.limitOf(c)}</span>);
 
-type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena' | 'market';
+type Tab = 'home' | 'deck' | 'rel' | 'ana' | 'col' | 'more' | 'admin' | 'community' | 'arena' | 'market' | 'rules' | 'tournaments' | 'feed';
 const ICONS: Record<string, string> = { back: 'M15 5l-7 7 7 7', home: 'M3 11l9-8 9 8M5 10v10h14V10M10 20v-6h4v6', deck: 'M4 4h11v16H4zM17 6h3v12h-3', rel: 'M7 7a2.5 2.5 0 1 0 .1 0M17 17a2.5 2.5 0 1 0 .1 0M17 7a2.5 2.5 0 1 0 .1 0M9 9l6 6M9.5 7h5', ana: 'M4 20V10M10 20V4M16 20v-7M22 20H2', col: 'M3 7l9-4 9 4-9 4zM3 12l9 4 9-4M3 17l9 4 9-4', more: 'M5 12h.1M12 12h.1M19 12h.1' };
 const Icon = ({ k }: { k: string }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k]} /></svg>;
 
@@ -78,6 +82,11 @@ function Tile({ c, deck, onAdd, onInfo, extra, children }: { c: Card; deck: Deck
 /** Un enlace de invitación se recuerda hasta que la cuenta pueda entrar. */
 const invited = () => { try { return !!localStorage.getItem('duel-invite'); } catch { return false; } };
 try { const code = new URLSearchParams(location.search).get('invite'); if (code) { localStorage.setItem('duel-invite', code); history.replaceState(null, '', location.pathname); } } catch { /* sin almacenamiento */ }
+/** Los fallos de la pantalla llegan a Administración > Estado, sin datos de la persona. */
+const sent = new Set<string>();
+const tell = (m: string, at: string) => { if (!m || sent.has(m) || sent.size > 5 || /ResizeObserver|Script error/.test(m)) return; sent.add(m); req('api/error', 'POST', { msg: m, at }); };
+addEventListener('error', (e) => tell(e.message, `app.js:${e.lineno}:${e.colno}`)); addEventListener('unhandledrejection', (e) => tell(String(e.reason?.message ?? e.reason), 'promesa'));
+
 /** Entrada directa al Mercado, a la página de tiendas o a la solicitud que se empezó antes de registrarse. */
 const wantsShop = () => { try { return location.hash === '#/tiendas' || sessionStorage.getItem('do_tienda') === '1'; } catch { return location.hash === '#/tiendas'; } };
 const toMarket = () => /^#\/(mercado|market)$/.test(location.hash) || wantsShop();
@@ -94,6 +103,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [cur, setCur] = useState('');
   const [tab, setTabNow] = useState<Tab>(toMarket() ? 'market' : invited() ? 'community' : 'home');
   const [shop, setShop] = useState<MarketView | undefined>(() => (wantsShop() ? { v: 'join' } : undefined)), [room, setRoom] = useState(''), inner = useRef<() => boolean>(undefined);
+  const [toPost, setToPost] = useState<string>();
+  useLiveConnection(); useLive(['note'], () => reload());
   const trail = useRef<{ tab: Tab; src?: Card; y: number }[]>([]);
   const [social, setSocial] = useState(0);
   useEffect(() => { if (tab !== 'community') { const f = () => req('api/c/unread').then((r) => r.status === 200 && setSocial(r.j.unread)); f(); const t = setInterval(f, 60000); return () => clearInterval(t); } }, [tab]);
@@ -112,7 +123,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const remember = () => { trail.current = [...trail.current, { tab, src, y: window.scrollY }].slice(-30); };
   const setTab = (t: Tab) => { if (t === tab) return; if (t === 'home') trail.current = []; else remember(); if (t !== 'community') setRoom(''); setTabNow(t); window.scrollTo(0, 0); };
   const openMarket = (v?: MarketView) => { setShop(v); setTab('market'); };
-  const back = () => { if (tab === 'market' && inner.current?.()) return; const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
+  const back = () => { if (['market', 'rules', 'tournaments', 'feed'].includes(tab) && inner.current?.()) return; const last = trail.current.pop(); setTabNow(last?.tab ?? 'home'); if (last?.src) setSrc(last.src); setTimeout(() => window.scrollTo(0, last?.y ?? 0), 30); };
 
   const byId = useMemo(() => new Map((cat?.cards ?? []).map((c) => [c.id, c])), [cat]);
   // Al cambiar los datos: pasa los números provisionales al definitivo y avisa de los mazos que dejan de ser legales.
@@ -186,7 +197,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   if (!deck) return <p className="center">{status}</p>;
   const update = (d: Deck) => setDecks((all) => all.map((x) => (x.id === d.id ? { ...d, updated: Date.now() } : x)));
   const go = (d: Dest) => {
-    if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin' || d === 'arena') setTab(d); else if (d === 'market') openMarket();
+    if (d === 'rules' || d === 'tournaments' || d === 'feed') { setToPost(undefined); setTab(d); }
+    else if (d === 'deck' || d === 'col' || d === 'community' || d === 'admin' || d === 'arena') setTab(d); else if (d === 'market') openMarket();
     else if (d === 'meta' || d === 'account') { setTab('more'); setMore(d); }
     else { setTab('ana'); setAna(d); }
     window.scrollTo(0, 0);
@@ -205,7 +217,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
         <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
-      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && tab !== 'market' && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
+      {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && !['market', 'rules', 'tournaments', 'feed'].includes(tab) && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
       <div className="counts">{(['main', 'extra', 'side'] as Zone[]).map((z) => <span key={z}>{z.toUpperCase()} <b>{deck[z].length}</b>/{D.MAX[z]}</span>)}</div></>}
     </header>
@@ -222,12 +234,15 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
         setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`);
       }} />}
       {tab === 'admin' && me.user.role !== 'user' && <Admin me={me} cards={cat?.cards ?? []} deck={deck} reload={reload} />}
-      {tab === 'deck' && <Builder {...common} ban={cat?.banlist} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
+      {tab === 'deck' && <Builder {...common} ban={cat?.banlist} publish={() => { setToPost(deck.id); setTab('feed'); }} cards={cat?.cards ?? []} byId={byId} update={update} explore={explore}
         create={(d) => { setDecks([{ ...d, updated: Date.now() }, ...decks]); setCur(d.id); }}
         del={() => { if (confirm(`¿Borrar «${deck.name}»?`)) { const rest = decks.filter((d) => d.id !== deck.id); const next = rest.length ? rest : [D.emptyDeck()]; setDecks(next); setCur(next[0].id); } }} setMsg={setMsg} />}
       {tab === 'rel' && <Related {...common} src={src} cards={cat?.cards ?? []} explore={explore}
         addMany={(list) => { let d = deck; for (const c of list) d = D.add(d, c); update(d); const n = d.main.length + d.extra.length - deck.main.length - deck.extra.length; setMsg(`Añadidas ${n} de ${list.length}.`); }} />}
       {tab === 'market' && cat && <Market key={JSON.stringify(shop)} start={shop} back={inner} cards={cat.cards} byId={byId} deck={deck} onBuy={buy} explore={explore} chat={(id) => { setRoom(id); setTab('community'); }} />}
+      {tab === 'rules' && cat && <Rules cards={cat.cards} byId={byId} back={inner} />}
+      {tab === 'tournaments' && cat && <Tournaments decks={decks} byId={byId} owner={me.user.role === 'owner'} back={inner} />}
+      {tab === 'feed' && cat && <Wall decks={decks} cards={cat.cards} byId={byId} back={inner} publish={toPost} copy={(s) => { const d = { ...D.emptyDeck(), name: (s.name || 'Mazo') + ' (copia)', main: s.main.filter((x) => byId.has(x)), extra: s.extra.filter((x) => byId.has(x)), side: s.side.filter((x) => byId.has(x)) }; setDecks((all) => [d, ...all]); setCur(d.id); setTab('deck'); setMsg(`Copiado «${d.name}» a tus mazos.`); }} />}
       {tab === 'arena' && <Arena exit={back} />}
       {tab === 'ana' && <><Tabs items={[['play', 'Jugar'], ['score', 'Análisis'], ['hand', 'Manos'], ['combo', 'Combos'], ['opt', 'Consejos']]} value={ana} onChange={setAna} />
         {ana === 'play' && <Duel deck={deck} byId={byId} update={update} cards={cat?.cards ?? []} onInfo={setInfo} />}
@@ -309,7 +324,7 @@ function Shopping({ items, setItems, byId, deck, buy }: { items: Item[]; setItem
 
 type Common = { deck: Deck; onAdd: (c: Card, z?: Zone) => void; onInfo: (c: Card) => void };
 
-function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, del, setMsg, ban }: Common & { ban?: Catalog['banlist']; cards: Card[]; byId: Map<number, Card>; update: (d: Deck) => void; explore: (c: Card) => void; create: (d: Deck) => void; del: () => void; setMsg: (s: string) => void }) {
+function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, del, setMsg, ban, publish }: Common & { publish: () => void; ban?: Catalog['banlist']; cards: Card[]; byId: Map<number, Card>; update: (d: Deck) => void; explore: (c: Card) => void; create: (d: Deck) => void; del: () => void; setMsg: (s: string) => void }) {
   const [f, setF] = useState<Filters>({});
   const active = Object.values(f).some((v) => v !== undefined && v !== '');
   const [mine, setMine] = useState<Set<number>>();
@@ -351,6 +366,7 @@ function Builder({ deck, onAdd, onInfo, cards, byId, update, explore, create, de
       }} /></label>
       <button onClick={async () => { const url = location.origin + location.pathname + '#mazo=' + D.encodeShare(deck);
         try { await navigator.clipboard.writeText(url); setMsg('Enlace copiado. Quien lo abra recibe una copia.'); } catch { prompt('Copia el enlace', url); } }}>Compartir</button>
+      <button disabled={deck.main.length < 40} title={deck.main.length < 40 ? 'Hacen falta 40 cartas en el Main Deck' : ''} onClick={publish}>Publicar</button>
       <button className="warn" onClick={del}>Borrar</button>
     </div>
     {!!cards.length && <div className={problems.length ? 'notice' : 'notice ok'}>{problems.length ? problems.map((p) => <div key={p}>{p}</div>) : 'Cumple los tamaños y los límites.'}<small className="listused">{ban && `Lista TCG Europa en vigor desde el ${ban.date.split('-').reverse().join('/')}.${ban.ok === false ? ' Ahora no se puede comprobar si hay otra más nueva.' : ''}`}</small></div>}

@@ -152,3 +152,20 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - **Importación** CSV y .xlsx (`src/core/importar.ts`): se lee en el dispositivo, se revisa y el servidor valida cada fila. 1.000 filas por archivo, 2.000 por tienda y día y 3.000 por día entre todas, porque el límite gratuito de escritura de Cloudflare se comparte con el resto de la cuenta. No importa productos sellados ni se conecta con programas de tienda.
 - **Comisiones**: preparadas por tipo de vendedor (`s_plans`, `m_orders.channel`, `fee`) al 0 %; la base de datos impide activarlas. No hay código de cobro.
 - **Probado**: 23 pruebas nuevas y un recorrido completo en móvil simulado (`tests/e2e-tiendas.cjs`). Sin probar: iPhone real, archivos reales de tiendas y muchas personas a la vez.
+
+## Datos del juego automáticos (1-1-2027)
+- GitHub ejecuta dos veces al día `.github/workflows/datos.yml`: descarga la lista oficial de Konami Europa, yaml-yugi y YGJSON, genera catálogo e impresiones, los valida (`scripts/validar.mjs`) y los publica en la rama `datos`. Si algo no cuadra no publica y deja el motivo.
+- Cloudflare comprueba cada hora (`server/datos.js`) la lista oficial directamente y la rama `datos`. Adopta la versión completa, guarda 12 para volver atrás y avisa si falla un día entero. Una lista con fecha futura espera a su día.
+- El Constructor marca prohibidas, limitadas y semilimitadas, dice qué lista usa y avisa de los mazos que dejan de ser legales.
+
+## Reglas y Jueces, Torneos y Publicaciones (1-1-2027)
+- **Jueces** (`server/jueces.js`, `src/core/rules.ts`): 58 resúmenes propios con la página del documento oficial; consulta estructurada y anónima; la lleva el primer juez; petición de información; segunda opinión interna; veredicto, explicación y fundamentos; plazos configurables. El servidor no envía al juez ningún dato de quien pregunta.
+- **Torneos** (`server/torneos.js`, `server/emparejar.js`): suizo, suizo con eliminatoria y eliminatoria; rondas y desempates según la política de Konami Europa 2.5; lista de espera; doble confirmación de resultados. La app no cobra.
+- **Publicaciones** (`server/muro.js`): textos, imágenes y mazos; me gusta, favoritos, comentarios con respuestas, republicaciones, denuncias y retirada con motivo.
+- **Tiempo real** (`src/app/live.ts`): una conexión por dispositivo. El aviso solo dice qué tema cambió; los datos se piden con los permisos de cada uno.
+
+## Fase final (1-1-2027)
+- Seguridad: `tests/seguridad.test.ts` saca las rutas del código y comprueba todas sin sesión. Sesiones de administración de 7 días y contraseña de nuevo cada 30 minutos para hacer cambios. Límite de fallos por cuenta.
+- Copias: una al día en la base de imágenes, 14 días, comprobada al hacerla. Restaurar: crear una base nueva, cargar `server/*.sql` y el resultado de `node scripts/restaurar.mjs copia.json`. Los archivos subidos se listan, pero su contenido solo está en la recuperación de 7 días de Cloudflare.
+- Objetivos: perder como mucho 24 horas con la copia propia, o minutos con Cloudflare; volver a funcionar en unas 2 horas.
+- Fallos: se agrupan sin datos personales en Administración > Estado.

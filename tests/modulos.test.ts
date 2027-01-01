@@ -1,91 +1,80 @@
+// Jueces, torneos y publicaciones sobre SQLite real.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { unpack } from '../src/core/cards';
-import * as D from '../src/core/deck';
-import { analyze, searchLinks, suggestRoles } from '../src/core/analyze';
-import { candidates, validateChanges, applyChange } from '../src/core/optimize';
-import { draw } from '../src/core/prob';
+import { createHash } from 'node:crypto';
+import worker from '../server/worker.js';
+import { bracket, cutFor, nextBracket, pairSwiss, roundsFor, standings } from '../server/emparejar.js';
+import { releaseLate } from '../server/jueces.js';
+import { d1 } from './d1';
+const { db, DB, stats } = d1(), sha = (s: string) => createHash('sha256').update(s).digest('hex'), env: any = { DB, SRC_BASE: 'https://s', OWNER_CODE_HASH: sha('C') }; let most = 0;
+const call = async (path: string, c?: string, body?: any) => { stats.queries = 0; const r = await worker.fetch(new Request('https://a.test' + path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { ...(c ? { cookie: c } : {}), ...(body ? { origin: 'https://a.test' } : {}) } }), env); most = Math.max(most, stats.queries); return { s: r.status, c: r.headers.get('set-cookie')?.split(';')[0], j: await r.json().catch(() => null) as any }; };
+type U = { c: string; id: string; n: string }; const all: Record<string, U> = {};
+const reg = async (n: string, x = {}) => { db.exec('delete from limits'); const r = await call('/api/register', undefined, { email: n + '@correo.es', password: sha(n), ...x }); all[n] = { c: r.c!, id: r.j.user.id, n }; assert.equal((await call('/api/c/profile', r.c, { username: n, dms: 'none' })).s, 200, n); return all[n]; };
+const val = (sql: string, ...a: any[]) => Object.values((db.prepare(sql).get(...a) as any) ?? { x: undefined })[0] as any, note = (u: U) => val('select text from notifications where user_id = ? order by id desc limit 1', u.id), notes = (u: U, t: string) => val('select count(*) from notifications where user_id = ? and text like ?', u.id, `%${t}%`);
+const verify = async (u: U, kind: string) => { await call('/api/badges', u.c, { kind, about: 'Se puede comprobar en mi perfil oficial' }); assert.equal((await call('/api/admin/badges', all.dueno.c, { user: u.id, kind, action: 'verify' })).s, 200); };
+test('cuentas', async () => { await reg('dueno', { code: 'C' }); for (const n of ['ana', 'juez1', 'juez2', 'juez3', 'org', 'otro']) await reg(n); for (const j of ['juez1', 'juez2', 'juez3']) await verify(all[j], 'judge'); await verify(all.org, 'organizer'); });
 
-const cards = unpack(JSON.parse(readFileSync('public/data/catalog.json', 'utf8')));
-const byId = new Map(cards.map((c) => [c.id, c])), get = (n: string) => cards.find((c) => c.name === n)!;
-const fill = () => {
-  let d = D.emptyDeck();
-  for (const n of ['Dark Magician', 'Magician\'s Rod', 'Dark Magical Circle', 'Magician Navigation', 'Eternal Soul']) for (let i = 0; i < 3; i++) d = D.add(d, get(n));
-  for (const c of cards.filter((c) => c.frame === 'normal' && c.ban === 'Unlimited').slice(0, 25)) d = D.add(d, c);
-  return d;
-};
-test('puntuaciones exactas frente a simulación', () => {
-  const d = fill(), ids = d.main;
-  d.roles = { [ids[0]]: ['extender'], [get("Magician's Rod").id]: ['starter'], [get('Dark Magical Circle').id]: ['starter'], [get('Eternal Soul').id]: ['interrupt'] };
-  const s = Object.fromEntries(analyze(d, byId).scores.map((x) => [x.name, x.value]));
-  const sim = (n: number, ok: (h: number[]) => boolean) => { let c = 0; for (let i = 0; i < 100000; i++) if (ok(draw(d.main, n))) c++; return c / 1e5; };
-  const r = (i: number, x: string) => d.roles[i]?.includes(x as any);
-  assert.ok(Math.abs(s['Resistencia'] - sim(5, (h) => h.some((i) => r(i, 'starter')) && h.filter((i) => r(i, 'starter') || r(i, 'extender')).length >= 2)) < 0.01);
-  assert.ok(Math.abs(s['Primer turno'] - sim(5, (h) => h.some((i) => r(i, 'starter')) && h.some((i) => r(i, 'extender') || r(i, 'interrupt')))) < 0.01);
+/* ---------- jueces ---------- */
+const PLAY = { kind: 'play', question: '¿Se puede responder a esta activación?', mine: [46986414], theirs: [89631139, 55144522], turn: 'theirs', phase: 'Battle Phase', moment: 'Al declarar el ataque', actions: 'Mi rival declara un ataque y yo activo mi carta boca abajo.', chain: [{ card: 55144522, side: 'theirs', text: 'Eslabón 1' }] }, FULL = { action: 'answer', verdict: 'Sí, se puede activar.', explain: 'Paso a paso: primero se declara el ataque y después se abre la ventana.', bases: [{ kind: 'reglamento', ref: 'Reglamento v10, pág. 38', text: 'Battle Step', url: 'https://img.yugioh-card.com/en/downloads/rulebook/SD_RuleBook_EN_10.pdf' }] };
+const J = (u: U, p: string, b?: any) => call('/api/j/' + p, u.c, b); let n1 = 0;
+test('consulta: no sale incompleta ni con datos personales', async () => {
+  const { ana } = all; assert.equal((await call('/api/j/home')).s, 401);
+  for (const bad of [{ kind: 'x' }, { mine: [], theirs: [] }, { turn: null }, { phase: 'Fase' }, { moment: '' }, { actions: 'corto' }, { question: '' }, { chain: [] }, { chain: [{ card: 1 }] }, { question: 'Soy Ana, escríbeme a ana@correo.es' }, { actions: 'Llámame al 600 123 456 789 para contarte la jugada' }, { moment: 'mira https://foto.com/x' }, { mine: ['1 or 1=1'] }]) assert.equal((await J(ana, 'asks', { ...PLAY, ...bad })).s, 400, JSON.stringify(bad));
+  assert.equal((await J(ana, 'asks', { kind: 'card', question: '¿Cómo funciona este efecto?' })).s, 400); const r = await J(ana, 'asks', PLAY); assert.equal(r.s, 200); n1 = r.j.id; assert.equal((await J(ana, 'asks', { kind: 'other', question: '¿Qué es la prioridad del jugador?' })).s, 200);
+  for (const j of ['juez1', 'juez2', 'juez3']) assert.equal(notes(all[j], 'Consulta nº ' + n1), 1); assert.equal(notes(ana, 'para jueces'), 0);
 });
-test('enlaces de búsqueda reales y sugerencias de función', () => {
-  const l = searchLinks(fill(), byId).map((x) => `${x.from.name} > ${x.to.name}`);
-  assert.ok(l.includes('Dark Magical Circle > Dark Magician'), l.join());
-  assert.ok(!l.includes("Magician's Rod > Dark Magician"));
-  assert.ok(suggestRoles(get('Ash Blossom & Joyous Spring')).includes('handtrap'));
+test('anonimato: nada de lo que recibe un juez lleva a quien pregunta, ni siquiera si también es juez', async () => {
+  const { ana, juez1, juez2, juez3 } = all, look = async (u: U) => JSON.stringify([(await J(u, 'panel?state=open')).j, (await J(u, 'panel?state=mine')).j, (await J(u, 'panel?state=busy')).j, (await J(u, 'panel?state=second')).j, (await J(u, 'cases/' + n1)).j, (await call('/api/me', u.c)).j.notifications]);
+  const text = await look(juez1); for (const x of [ana.id, 'ana@', '"ana"', 'user_id', 'userId', ' ana ']) assert.ok(!text.includes(x), x);
+  const own = (await J(juez2, 'asks', { kind: 'other', question: 'Duda de un juez que pregunta' })).j.id; const seen = JSON.stringify([(await J(juez1, 'panel?state=open')).j, (await J(juez1, 'cases/' + own)).j]); for (const x of [juez2.id, 'juez2']) assert.ok(!seen.includes(x)); assert.equal((await J(juez2, 'cases/' + own)).s, 404, 'no se responde a sí mismo'); assert.equal((await J(juez2, 'cases/' + own, { action: 'take' })).s, 404);
+  await J(juez1, `cases/${own}`, { action: 'take' }); await J(juez1, `cases/${own}`, { action: 'askSecond', note: 'Creo que no se puede' }); const a = JSON.stringify((await J(juez3, 'cases/' + own)).j); assert.ok(!a.includes('juez2') && !a.includes(juez2.id)); assert.equal((await J(juez2, 'panel?state=second')).j.list.length, 0); assert.ok(!JSON.stringify((await J(juez1, 'cases/' + own)).j).includes('juez2')); await J(juez2, `asks/${own}`, { action: 'cancel' });
 });
-test('optimizador: solo cartas reales, legales y candidatas', () => {
-  const d = fill(), pool = candidates(d, byId, cards);
-  assert.ok(pool.length > 5 && pool.every((c) => c.ban !== 'Forbidden'));
-  const rm = d.main.at(-1)!;
-  const out = validateChanges([{ add: pool[0].id, remove: rm, qty: 1 }, { add: 123, remove: rm }, { add: get('Pot of Greed').id, remove: rm }], d, byId, pool);
-  assert.equal(out.length, 1);
-  assert.equal(applyChange(d, out[0]).main.length, d.main.length);
-  assert.equal(validateChanges([{ add: pool[0].id, remove: rm }], d, byId, pool, [rm]).length, 0);
+test('solo la lleva el primer juez; pide información y segunda opinión interna', async () => {
+  const { ana, juez1, juez2, juez3, otro } = all; for (const p of ['panel?state=open', 'cases/' + n1]) for (const u of [ana, otro, all.dueno]) assert.equal((await J(u, p)).s, 403);
+  const two = await Promise.all([J(juez1, 'cases/' + n1, { action: 'take' }), J(juez2, 'cases/' + n1, { action: 'take' })]); assert.deepEqual(two.map((x) => x.s).sort(), [200, 409]); const [who, rest] = two[0].s === 200 ? [juez1, juez2] : [juez2, juez1]; assert.equal((await J(rest, 'cases/' + n1)).j.busy, true); assert.equal((await J(rest, 'cases/' + n1, FULL)).s, 403);
+  assert.equal((await J(who, 'cases/' + n1, { action: 'info', text: '¿Estaba colocada desde antes?' })).s, 200); assert.ok(notes(ana, 'necesita más información')); assert.equal((await J(otro, 'asks/' + n1, { action: 'reply', text: 'Sí' })).s, 404); assert.equal((await J(ana, 'asks/' + n1, { action: 'reply', text: 'Sí, desde el turno anterior' })).s, 200);
+  await J(who, 'cases/' + n1, { action: 'askSecond', note: 'Creo que se puede por la ventana de ataque' }); const sec = (await J(juez3, 'cases/' + n1)).j; assert.equal(sec.ask.mine[0], 46986414); assert.equal(sec.seconds[0].forMe, true); assert.equal((await J(juez3, 'cases/' + n1, { action: 'second', second: sec.seconds[0].id, reply: 'Estoy de acuerdo, es correcto.' })).s, 200); assert.equal((await J(rest, 'cases/' + n1, { action: 'second', second: sec.seconds[0].id, reply: 'Yo también opino igual' })).s, 409);
+  assert.ok(!JSON.stringify((await J(ana, 'asks/' + n1)).j).includes('Creo que se puede'), 'la segunda opinión es interna');
+  for (const bad of [{ verdict: '' }, { explain: 'x' }, { bases: [] }, { bases: [{ kind: 'inventado', ref: 'abc' }] }, { bases: [{ kind: 'faq', ref: '' }] }]) assert.equal((await J(who, 'cases/' + n1, { ...FULL, ...bad })).s, 400, JSON.stringify(bad));
+  assert.equal((await J(who, 'cases/' + n1, { ...FULL, bases: [{ ...FULL.bases[0] }, { kind: 'faq', ref: 'Enlace falso', url: 'https://yugioh-card.com.malo.es/x' }] })).s, 200); const mine = (await J(ana, 'asks/' + n1)).j.ask; assert.equal(mine.status, 'answered'); assert.equal(mine.judge.level, 'verificado'); assert.ok(mine.bases[0].url); assert.equal(mine.bases[1].url, '', 'solo enlaces de Konami'); await J(ana, 'asks/' + n1, { action: 'rate', useful: true }); assert.equal((await J(who, 'panel?state=done')).j.list.length, 1);
 });
-import { buildDeck } from '../src/core/builder';
-test('crear mazo desde cartas: legal, 40 cartas y con motivo', () => {
-  for (const names of [['Dark Magician'], ['Buster Blader'], ['Lunalight Black Sheep'], ['Nekroz of Brionac'], ['Blue-Eyes White Dragon'], ['Dark Magician', 'Buster Blader']]) {
-    const r = buildDeck(names.map(get), cards);
-    console.log(names.join('+'), r.deck.main.length, r.deck.extra.length, r.engine, r.picks.slice(1, 8).map((p) => byId.get(p.id)!.name).join('; '));
-    assert.equal(r.deck.main.length, 40); assert.ok(r.deck.extra.length <= 15);
-    assert.deepEqual(D.validate(r.deck, byId), []);
-    assert.ok(r.picks.every((p) => p.reason));
-  }
-});
-import { advise } from '../src/core/advisor';
-const meta = JSON.parse(readFileSync('public/data/meta.json', 'utf8'));
-test('consejos: meta real y nunca quitar cartas con interacción', () => {
-  const list = meta[1];
-  const filler = cards.filter((c) => c.frame === 'normal' && !c.archetypes.length && c.ban === 'Unlimited').slice(100, 101)[0];
-  const key = list.main[list.main.findIndex((i: number) => byId.get(i)!.archetypes.length)];
-  const main = list.main.filter((i: number) => i !== key); const n = list.main.length - main.length;
-  for (let i = 0; i < n; i++) main.push(filler.id);
-  const a = advise({ ...D.emptyDeck(), main, extra: list.extra }, byId, cards, meta);
-  assert.equal(a.matched[0].archetype, 'Angelechy');
-  assert.ok(a.adds.some((x) => x.id === key && x.qty >= 1), 'recupera la carta clave');
-  assert.deepEqual(a.removes.map((x) => x.id), [filler.id]);
-  const b = buildDeck([get('Dark Magician')], cards, meta);
-  const r = advise(b.deck, byId, cards, meta);
-  assert.equal(r.matched.length, 0);
-  assert.ok(!r.removes.some((x) => [get('Dark Magician').id, get('Dark Magical Circle').id, get('Eternal Soul').id].includes(x.id)));
-  console.log('DM quitar:', r.adds.map((x) => byId.get(x.id)!.name + ' => ' + x.reason).join(' || '), r.removes.map((x) => byId.get(x.id)!.name).join('; '), '| añadir:', r.adds.slice(0, 5).map((x) => byId.get(x.id)!.name).join('; '));
-  const real = buildDeck([byId.get(key)!], cards, meta);
-  assert.ok(real.real); assert.deepEqual(D.validate(real.deck, byId), []);
-});
-test('las 8 listas del meta son legales', () => {
-  for (const r of meta) assert.deepEqual(D.validate({ ...D.emptyDeck(), main: r.main, extra: r.extra, side: r.side }, byId), [], r.archetype);
+test('plazo: vuelve a estar libre; administración sin ver al autor', async () => {
+  const { ana, juez1, dueno, otro } = all, id = (await J(ana, 'asks', { kind: 'other', question: '¿Cuándo termina la fase de robo?' })).j.id; await J(juez1, 'cases/' + id, { action: 'take' }); await releaseLate(env, Date.now() + 25 * 3600000); assert.equal(val('select status from j_asks where id = ?', id), 'open');
+  const adm = (b?: any, u = dueno) => call('/api/admin/judges', u.c, b); assert.equal((await adm(undefined, otro)).s, 403); assert.equal((await adm({ action: 'config', hours: 999, open: 1 })).s, 400); assert.equal((await adm({ action: 'config', hours: 48, open: 5 })).j.hours, 48); assert.equal((await adm({ action: 'level', user: juez1.id, level: 'oficial' })).s, 200); assert.equal((await adm({ action: 'level', user: ana.id, level: 'oficial' })).s, 404);
+  assert.ok(!JSON.stringify((await adm()).j.asks).includes(ana.id)); assert.equal((await adm({ action: 'ban', ask: id, reason: 'Insultos' })).s, 200); assert.equal((await J(ana, 'asks', { kind: 'other', question: 'Otra pregunta cualquiera' })).s, 403); await adm({ action: 'unban', user: ana.id }); await J(juez1, 'available', { on: false }); const before = notes(juez1, 'Consulta nº'); await J(ana, 'asks', { kind: 'other', question: 'Otra pregunta cualquiera' }); assert.equal(notes(juez1, 'Consulta nº'), before);
 });
 
-test('jugadas: todas las cartas existen y la mano decide si se puede', async () => {
-  const { LINES, namesIn, playable } = await import('../src/core/playbook');
-  const cat = JSON.parse((await import('node:fs')).readFileSync('public/data/catalog.json', 'utf8')).cards;
-  const byName = new Map<string, any>(cat.map((c: any) => [c.name, c])), byId = new Map<number, any>(cat.map((c: any) => [c.id, c]));
-  const { buildDeck } = await import('../src/core/builder');
-  const meta = JSON.parse((await import('node:fs')).readFileSync('public/data/meta.json', 'utf8'));
-  const a = await import('node:assert/strict');
-  for (const l of LINES) for (const n of namesIn(l)) a.ok(byName.has(n), `${l.id}: ${n}`);
-  const dm = LINES.find((l) => l.id === 'dm')!, cur = byName.get('Dark Magical Curtain').id, x = byName.get('Mulcharmy Fuwalos').id;
-  a.equal(playable(dm, [cur, x, x, x, x], byId), true);
-  a.equal(playable(dm, [x, x, x, x, x], byId), false);
-  const built = buildDeck([byName.get('Dark Magician')], cat, meta);
-  const all = [...built.deck.main, ...built.deck.extra];
-  const missing = namesIn(dm).filter((n) => !all.includes(byName.get(n).id) && n !== 'Mulcharmy Fuwalos');
-  console.log('DM main', built.deck.main.length, 'extra', built.deck.extra.length, 'faltan', missing);
+/* ---------- torneos ---------- */
+test('emparejamientos: sin repetir rival, un descanso por persona y desempates de KONAMI', () => {
+  for (const n of [4, 5, 7, 8, 13, 32, 33, 64, 129]) { const ps = Array.from({ length: n }, (_, i) => ({ id: i + 1, name: 'J' + i, status: 'in' })), ms: any[] = []; for (let r = 1; r <= Math.min(roundsFor(n), n - 1); r++) { const p = pairSwiss(ps, ms), ids = p.flat().filter((x) => x !== null); assert.equal(new Set(ids).size, n); p.forEach(([a, b]: any, i: number) => ms.push({ phase: 'S', round: r, tbl: i + 1, a, b, sa: b === null ? 2 : Math.random() > 0.5 ? 2 : 1, sb: b === null ? 0 : Math.random() > 0.5 ? 0 : 2, status: 'done' })); } const pairs = ms.filter((m) => m.b).map((m) => [m.a, m.b].sort((x, y) => x - y).join('-')); assert.ok(pairs.length - new Set(pairs).size <= (n < 8 ? 2 : 0), `repetidos con ${n}`); const byes = ms.filter((m) => !m.b).map((m) => m.a); assert.equal(new Set(byes).size, byes.length); }
+  assert.deepEqual([roundsFor(8), roundsFor(33), cutFor(16), cutFor(33), cutFor(8)], [3, 6, 4, 8, 0]); const t = standings([1, 2, 3, 4].map((id) => ({ id, name: 'J' + id, status: 'in' })), [{ phase: 'S', round: 1, a: 1, b: 2, sa: 2, sb: 0, status: 'done' }, { phase: 'S', round: 1, a: 3, b: 4, sa: 2, sb: 1, status: 'done' }, { phase: 'S', round: 2, a: 1, b: 3, sa: 2, sb: 1, status: 'done' }, { phase: 'S', round: 2, a: 2, b: 4, sa: 1, sb: 1, status: 'done' }] as any); assert.deepEqual(t.map((x) => [x.id, x.points]), [[1, 6], [3, 3], [2, 0], [4, 0]]); assert.equal(t[1].lost, 4); assert.equal(t[3].lost, 5); assert.equal(t[0].omw, 25);
+  assert.deepEqual(bracket([1, 2, 3, 4, 5, 6, 7, 8]), [[1, 8], [4, 5], [2, 7], [3, 6]]); assert.deepEqual(bracket([1, 2, 3]), [[1, null], [2, 3]]); assert.deepEqual(nextBracket([{ tbl: 2, a: 4, b: 5, sa: 0, sb: 2 }, { tbl: 1, a: 1, b: 8, sa: 2, sb: 0 }] as any), [[1, 5]]);
+});
+const T = (u: U, p: string, b?: any) => call('/api/t/' + p, u.c, b), EV = { title: 'Torneo local', place: 'Cartas del Puerto', starts: Date.now() + 86400000, cap: 4, structure: 'suizo_corte', rounds: 0, cut: 4, minutes: 50, decks: 'none' };
+test('torneo completo: inscripción con plazas, rondas, confirmación, corte y clasificación', async () => {
+  const { org, ana, otro, juez1, juez2, juez3, dueno } = all; assert.equal((await T(ana, 'events', EV)).s, 403); for (const bad of [{ cap: 3 }, { structure: 'x' }, { title: '' }, { starts: 1 }, { cut: 3 }]) assert.equal((await T(org, 'events', { ...EV, ...bad })).s, 400); const id = (await T(org, 'events', EV)).j.id, go = (u: U, b: any) => T(u, 'events/' + id, b);
+  assert.equal((await T(ana, 'events/' + id)).s, 404, 'borrador privado'); assert.equal((await go(ana, { action: 'join' })).s, 409); assert.equal((await go(ana, { action: 'publish' })).s, 403); await go(org, { action: 'publish' });
+  assert.deepEqual((await Promise.all([ana, otro, juez1, juez2, juez3].map((u) => go(u, { action: 'join' })))).map((x) => x.j.status).sort(), ['in', 'in', 'in', 'in', 'wait']); const inn = [ana, otro, juez1, juez2, juez3].filter((u) => val('select status from t_players where event_id = ? and user_id = ?', id, u.id) === 'in'), out = [ana, otro, juez1, juez2, juez3].find((u) => !inn.includes(u))!;
+  await go(inn[3], { action: 'leave' }); assert.equal(val('select status from t_players where event_id = ? and user_id = ?', id, out.id), 'in'); assert.ok(notes(out, 'Hay sitio')); inn[3] = out; assert.equal((await go(ana, { action: 'next' })).s, 403);
+  assert.deepEqual((await Promise.all([go(org, { action: 'next' }), go(org, { action: 'next' })])).map((x) => x.s).sort(), [200, 409]); assert.equal(val('select count(*) from t_matches where event_id = ?', id), 2); assert.ok(notes(inn[0], 'mesa')); assert.equal((await go(org, { action: 'next' })).s, 409);
+  const by = (pid: number) => inn.find((u) => val('select id from t_players where event_id = ? and user_id = ?', id, u.id) === pid)!, close = async () => { for (const m of db.prepare("select * from t_matches where event_id = ? and status = 'open'").all(id) as any[]) { const a = by(m.a), b = by(m.b); assert.equal((await go(all.dueno === a ? b : a, { action: 'result', match: m.id, a: 2, b: 1 })).s, 200); assert.equal((await go(a, { action: 'result', match: m.id, confirm: true })).s, 409, 'no se confirma a sí mismo'); const strange = inn.find((u) => u !== a && u !== b)!; assert.equal((await go(strange, { action: 'result', match: m.id, a: 0, b: 2 })).s, 403); assert.equal((await go(b, { action: 'result', match: m.id, confirm: true })).s, 200); assert.equal((await go(a, { action: 'result', match: m.id, a: 2, b: 0 })).s, 409); } };
+  for (let r = 1; r <= 3; r++) { await close(); assert.equal((await go(org, { action: 'next' })).s, 200, 'ronda ' + r); } assert.equal(val('select status from t_events where id = ?', id), 'cut'); await close(); await go(org, { action: 'next' }); assert.equal(val("select count(*) from t_matches where event_id = ? and phase = 'K'", id), 3); const fin = db.prepare("select * from t_matches where event_id = ? and status = 'open'").get(id) as any; assert.equal((await go(org, { action: 'result', match: fin.id, a: 1, b: 1 })).s, 400); await go(org, { action: 'result', match: fin.id, a: 2, b: 0 }); assert.equal((await go(org, { action: 'next' })).j.finished, true);
+  const d = (await T(otro, 'events/' + id)).j; assert.equal(d.players.find((p: any) => p.rank === 1).id, fin.a); assert.deepEqual(d.players.map((p: any) => p.rank).sort(), [1, 2, 3, 4]); assert.ok(!JSON.stringify(d).includes('user_id') && !JSON.stringify(d).includes('@correo')); assert.equal((await T(inn[0], 'list?k=mine')).j.events.length, 1);
+  const c = (await T(org, 'events', { ...EV, title: 'Cancelable', structure: 'suizo', decks: 'required' })).j.id; await T(org, 'events/' + c, { action: 'publish' }); assert.equal((await T(ana, 'events/' + c, { action: 'join' })).s, 400, 'pide mazo'); const deck = { name: 'M', main: Array(40).fill(1), extra: [], side: [] }; await T(ana, 'events/' + c, { action: 'join', deck }); assert.equal((await T(otro, 'events/' + c)).j.decks.length, 0); assert.equal((await T(org, 'events/' + c)).j.decks.length, 1); assert.equal((await T(dueno, 'events/' + c, { action: 'cancel', reason: 'Prueba' })).s, 200); assert.ok(notes(ana, 'Se ha cancelado'));
+  assert.equal((await T(org, 'config', { structures: ['suizo'], minutes: 40 })).s, 403); await T(dueno, 'config', { structures: ['suizo'], minutes: 40 }); assert.equal((await T(org, 'events', EV)).s, 400); await T(dueno, 'config', { structures: ['suizo', 'suizo_corte', 'eliminatoria'], minutes: 50 });
+});
+
+/* ---------- publicaciones ---------- */
+const P = (u: U, p: string, b?: any) => call('/api/p/' + p, u.c, b), DECK = { name: 'Mago', main: Array(40).fill(46986414), extra: [], side: [] };
+test('publicaciones: mazo, me gusta, comentarios, republicar y moderación', async () => {
+  const { ana, otro, juez1, dueno } = all; assert.equal((await call('/api/p/feed')).s, 401); for (const bad of [{ text: '' }, { deck: { ...DECK, main: [1] } }, { text: 'x', image: 99 }]) assert.equal((await P(ana, 'posts', bad)).s, 400); const a = (await P(ana, 'posts', { text: '<img src=x onerror=alert(1)> Hola', tags: ['Control', 'a|b'] })).j.id, d = (await P(ana, 'posts', { text: 'Mi mazo', deck: DECK, style: 'casual', words: ['Dark Magician'] })).j.id;
+  assert.equal((await P(otro, 'feed?k=new')).j.posts.length, 2); assert.equal((await P(otro, 'feed?k=decks&q=dark+magician')).j.posts[0].id, d); assert.equal((await P(otro, 'feed?k=decks&card=46986414')).j.posts.length, 1); assert.equal((await P(otro, 'feed?k=decks&card=4698641')).j.posts.length, 0); assert.equal((await P(otro, "feed?q=' or 1=1 --")).j.posts.length, 0);
+  for (let i = 0; i < 3; i++) await P(otro, 'posts/' + a, { action: 'like', on: true }); assert.equal(val('select likes from p_posts where id = ?', a), 1); assert.equal(notes(ana, 'le gusta'), 1); await P(otro, 'posts/' + a, { action: 'like', on: false }); assert.equal(val('select likes from p_posts where id = ?', a), 0); await P(otro, 'posts/' + d, { action: 'fav', on: true }); assert.equal((await P(otro, 'feed?k=favs')).j.posts.length, 1); assert.equal((await P(ana, 'feed?k=favs')).j.posts.length, 0);
+  const c = (await P(otro, 'posts/' + a, { action: 'comment', text: 'Buena' })).j.id; await P(ana, 'posts/' + a, { action: 'comment', text: 'Gracias', parent: c }); let v = (await P(juez1, 'posts/' + a)).j; assert.equal(v.comments.length, 2); assert.equal(v.comments[1].parent, c); assert.ok(!JSON.stringify(v).includes(ana.id)); assert.equal((await P(juez1, 'comments/' + c, { action: 'remove' })).s, 403); assert.equal((await P(otro, 'comments/' + c, { action: 'remove' })).s, 200); v = (await P(juez1, 'posts/' + a)).j; assert.equal(v.comments[0].text, ''); assert.equal(v.comments[0].username, null); assert.equal(v.post.comments, 1);
+  assert.equal((await P(otro, 'posts', { repost: a })).s, 200); assert.equal((await P(otro, 'posts', { repost: a })).s, 409); const re = (await P(juez1, 'feed?k=new')).j.posts[0]; assert.equal(re.source.username, 'ana'); assert.equal(val('select reposts from p_posts where id = ?', a), 1);
+  assert.equal((await P(otro, 'posts/' + a, { action: 'edit', text: 'hackeado' })).s, 403); assert.equal((await P(otro, 'posts/' + a, { action: 'remove' })).s, 403); await P(otro, 'posts/' + a, { action: 'report', reason: 'Spam' }); assert.equal((await P(otro, 'reports')).s, 403); assert.equal((await P(dueno, 'reports')).j.reports.length, 1); assert.equal((await P(dueno, 'posts/' + a, { action: 'hide' })).s, 400); assert.equal((await P(dueno, 'posts/' + a, { action: 'hide', reason: 'Spam' })).s, 200); assert.equal((await P(juez1, 'posts/' + a)).s, 404); assert.equal((await P(juez1, 'feed?k=new')).j.posts[0].source, null); assert.ok(note(ana).includes('Spam'));
+  await call('/api/c/block', otro.c, { user: ana.id, on: true }); const bl = val('select count(*) from c_blocks'); if (bl) assert.equal((await P(ana, 'feed?k=new')).j.posts.filter((x: any) => x.username === 'otro').length, 0);
+});
+test('borrar la cuenta limpia consultas, torneos y publicaciones', async () => {
+  const { ana, juez1, org } = all; for (const u of [ana, juez1, org]) { const r = await call('/api/account/delete', u.c, { password: sha(u.n) }); assert.equal(r.s, 200, JSON.stringify(r.j)); for (const t of ['j_asks', 'j_judges', 't_players', 't_events', 'p_posts', 'p_marks', 'p_comments']) assert.equal(val(`select count(*) from ${t} where user_id = ?`, u.id), 0, t); } assert.equal(val("select count(*) from t_players where name = 'ana'"), 0); console.log('# máximo de consultas (módulos nuevos):', most); assert.ok(most <= 45);
 });

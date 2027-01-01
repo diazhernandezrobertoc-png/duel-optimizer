@@ -85,7 +85,7 @@ async function room(env, key, me) {
 }
 
 const hub = (env) => env.HUB?.get(env.HUB.idFromName('main'));
-async function signal(env, users, msg) {
+export async function signal(env, users, msg) {
   const h = hub(env);
   if (h && users.length) await h.fetch('https://hub/send', { method: 'POST', body: JSON.stringify({ users, msg }) }).catch(() => {});
 }
@@ -578,7 +578,7 @@ export class Hub {
     // El latido se contesta sin despertar el objeto, para no gastar cuota.
     if (typeof WebSocketRequestResponsePair !== 'undefined') state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
-  send(users, msg) { const text = JSON.stringify(msg); for (const u of users) for (const ws of this.state.getWebSockets(u)) try { ws.send(text); } catch {} }
+  send(users, msg) { const text = JSON.stringify(msg); const all = users === '*' ? this.state.getWebSockets() : users.flatMap((u) => this.state.getWebSockets(u)); for (const ws of all) try { ws.send(text); } catch {} }
   online() { return [...new Set(this.state.getWebSockets().map((ws) => this.state.getTags(ws)[0]))]; }
   async fetch(request) {
     const url = new URL(request.url);

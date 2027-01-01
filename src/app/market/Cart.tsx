@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react';
 import { ORDER_STATE, euro, get, post, rarity, type Offer, type Order, type Trader } from './api';
 import { Pic, ShopMark, Setup, Specs, Stepper } from './parts';
+import { useLive } from '../live';
 import type { View } from './Market';
 interface Line extends Offer { want: number; seen: number; gone: boolean }
 
@@ -13,7 +14,7 @@ export function AddToCart({ o, qty = 1, reload }: { o: Offer; qty?: number; relo
 export function Cart({ trader, reload, go }: { trader: Trader; reload: () => void; go: (v: View) => void }) {
   const [list, setList] = useState<Line[]>(), [err, setErr] = useState(''), [notes, setNotes] = useState<Record<string, string>>({}), [busy, setBusy] = useState('');
   const load = async () => { const r = await get<{ items: Line[] }>('cart'); if (r.ok) setList(r.ok.items); else setErr(r.error); };
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []); useLive(['market'], load);
   const set = async (l: Line, qty: number) => { setBusy('x'); const r = await post('cart', { listing: l.id, qty }); setErr(r.ok ? '' : r.error); await load(); reload(); setBusy(''); };
   if (!list) return <p className={err ? 'notice' : 'mute'}>{err || 'Cargando…'}</p>;
   const gone = list.filter((l) => l.gone), sellers = new Map<string, Line[]>(); for (const l of list) if (!l.gone) sellers.set(l.username, [...(sellers.get(l.username) ?? []), l]);
@@ -42,7 +43,7 @@ export function Cart({ trader, reload, go }: { trader: Trader; reload: () => voi
 export function Pack({ ids, go, chat }: { ids: number[]; go: (v: View) => void; chat: (room: string) => void }) {
   const [list, setList] = useState<Order[]>(), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   const load = async () => { const r = await get<{ orders: Order[] }>('orders?ids=' + ids.join(',')); if (r.ok) setList(r.ok.orders); else setMsg(r.error); };
-  useEffect(() => { load(); const f = () => !document.hidden && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);
+  useEffect(() => { load(); const f = () => !document.hidden && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []); useLive(['note'], load);
   if (!list) return <p className="mute">{msg || 'Cargando…'}</p>; if (!list.length) return <p>Ese pedido ya no existe.</p>;
   const buyer = list[0].mine === 'buyer', turn = list.filter((o) => o.myTurn), agreed = list.filter((o) => o.status === 'agreed'), open = agreed.filter((o) => !(buyer ? o.buyerDone : o.sellerDone)), free = agreed.filter((o) => !o.buyerDone && !o.sellerDone), mineOut = list.filter((o) => o.status === 'pending' && !o.myTurn), sum = (l: Order[]) => l.reduce((n, o) => n + o.total, 0), live = list.filter((o) => ['pending', 'agreed', 'completed'].includes(o.status));
   const act = async (l: Order[], action: string, ok: string, text = '') => { setBusy(true); const r = await post('orders/act', { lines: l.map((o) => ({ id: o.id, rev: o.rev })), action, text }); setBusy(false); setMsg(r.ok ? ok : r.error); load(); };

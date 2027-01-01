@@ -12,6 +12,7 @@ import { ART, CONDITION, EDITION, LANG, art, cents, euro, get, post, rarity, typ
 import { Marks, Money, OfferTile, Pic, Setup, ShopMark, Specs, Stepper, references } from './parts';
 import { Mine, AddToCollection } from './Mine';
 import { Orders, OrderView } from './Orders';
+import { useLive } from '../live';
 import { AddToCart, Cart, Pack } from './Cart';
 import { Founder, Join, Panel, Showcase } from './Shop';
 
@@ -27,7 +28,7 @@ export function Market({ start, cards, byId, deck, onBuy, explore, chat, back }:
   const go = (n: View) => { setStack((s) => [...s, n].slice(-30)); scrollTo(0, 0); }, tab = (n: View) => { setStack([{ v: 'home' }, ...(n.v === 'home' ? [] : [n])]); scrollTo(0, 0); };
   // La flecha de arriba retrocede primero dentro del Mercado.
   back.current = () => { if (stack.length < 2) return false; setStack(stack.slice(0, -1)); scrollTo(0, 0); return true; };
-  useEffect(() => () => { back.current = undefined; }, []); useEffect(() => { reload(); }, [v]);
+  useEffect(() => () => { back.current = undefined; }, []); useEffect(() => { reload(); }, [v]); useLive(['note'], reload);
   return <div className="market"><div className={'mtabs' + (trader.store === 'verified' ? ' five' : '')}>{([['home', 'Comprar'], ['cart', 'Carrito'], ['mine', 'Mi colección'], ['orders', 'Operaciones'], ...(trader.store === 'verified' ? [['panel', 'Tienda']] : [])] as ['home' | 'cart' | 'mine' | 'orders' | 'panel', string][]).map(([k, l]) => <button key={k} className={(v.v === k || (k === 'orders' && ['order', 'pack'].includes(v.v)) || (k === 'home' && ['search', 'card', 'seller', 'ad', 'shop', 'join'].includes(v.v))) ? 'on' : ''} onClick={() => tab({ v: k })}>{l}{k === 'orders' && trader.waiting > 0 && <em>{trader.waiting}</em>}{k === 'cart' && trader.cart > 0 && <em>{trader.cart}</em>}</button>)}</div>
     {v.v === 'home' && <Front go={go} trader={trader} />}
     {v.v === 'search' && <Search key={JSON.stringify(v.f)} start={v.f} go={go} keep={(f) => setStack((s) => [...s.slice(0, -1), { v: 'search', f }])} />}
@@ -44,7 +45,7 @@ const Bar = ({ value, onGo }: { value?: string; onGo: (q: string) => void }) => 
 
 function Front({ go, trader }: { go: (v: View) => void; trader: Trader }) {
   const [d, setD] = useState<{ featured: Offer[]; latest: Offer[]; popular: { card: number; name: string; n: number; price: number }[]; sellers: { username: string; avatar: number | null; n: number; marks: string | null }[]; products: Offer[]; shops: { username: string; name: string; logo: number | null; founder: number; city: string }[] }>(), [err, setErr] = useState('');
-  useEffect(() => { get<any>('home').then((r) => (r.ok ? setD(r.ok) : setErr(r.error))); }, []);
+  const load = () => get<any>('home').then((r) => (r.ok ? setD(r.ok) : setErr(r.error))); useEffect(() => { load(); }, []); useLive(['market'], load);
   return <><section className="mhero"><small>Mercado</small><h2>Cartas entre duelistas</h2><Bar onGo={(q) => go({ v: 'search', f: q.trim() ? { q } : {} })} />
       <div className="chips">{([['Todo', {}], ['Más baratas', { sort: 'cheap' }], ['Starlight', { rarity: 'Starlight Rare' }], ['Quarter Century', { rarity: 'Quarter Century Secret Rare' }], ['Arte extendido', { art: 'Arte extendido' }], ['En español', { lang: 'es' }], ['De tiendas', { shop: '1' }], ['Producto sellado', { kind: 'product' }]] as [string, Filters][]).map(([l, f]) => <button key={l} onClick={() => go({ v: 'search', f })}>{l}</button>)}</div></section>
     {err && <p className="notice">{err}</p>}{!d && !err && <p className="mute">Cargando…</p>}
@@ -89,7 +90,7 @@ function Seller({ name, go }: { name: string; go: (v: View) => void }) {
 function Product({ card, print, go, trader, reload, cards, byId, explore }: { card: number; print?: string; go: (v: View) => void; trader: Trader; reload: () => void; cards: Card[]; byId: Map<number, Card>; explore: (c: Card) => void }) {
   const [all, setAll] = useState<Offer[]>(), [err, setErr] = useState(''), [rel, setRel] = useState(false), c = byId.get(card);
   const load = () => post<{ items: Offer[] }>('for-sale', { cards: [card] }).then((r) => (r.ok ? setAll(r.ok.items) : setErr(r.error)));
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, []); useLive(['market'], load);
   // Una visita por anuncio de tienda que se ve en la ficha; el servidor la cuenta una vez al día.
   useEffect(() => { const list = (all ?? []).filter((x) => x.print === (print ?? all![0]?.print)); for (const o of list.filter((x) => x.shop && x.username !== trader.username).slice(0, 4)) post('shop/seen', { kind: 'ad', ref: o.id }); }, [all]);
   const versions = useMemo(() => { const m = new Map<string, Offer[]>(); for (const o of all ?? []) m.set(o.print, [...(m.get(o.print) ?? []), o]); return m; }, [all]);
@@ -112,7 +113,7 @@ function Bid({ o, go, trader, reload, load }: { o: Offer; go: (v: View) => void;
 /** Ficha de un producto sellado o accesorio de una tienda. */
 function Ad({ id, go, trader, reload }: { id: number; go: (v: View) => void; trader: Trader; reload: () => void }) {
   const [o, setO] = useState<Offer>(), [err, setErr] = useState(''), load = () => get<Offer>('listings/' + id).then((r) => (r.ok ? setO(r.ok) : setErr(r.error)));
-  useEffect(() => { load(); post('shop/seen', { kind: 'ad', ref: id }); }, []);
+  useEffect(() => { load(); post('shop/seen', { kind: 'ad', ref: id }); }, []); useLive(['market'], load);
   if (err) return <p className="notice">{err}</p>; if (!o) return <p className="mute">Cargando…</p>;
   return <><section className="panel product prodpage"><Pic o={o} /><div><h3>{o.name}</h3><Specs p={o} /><p className="bigtotal"><b>{euro(o.price)}</b></p></div></section><Bid o={o} go={go} trader={trader} reload={reload} load={load} /></>;
 }

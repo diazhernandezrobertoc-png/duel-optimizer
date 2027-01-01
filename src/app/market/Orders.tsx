@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ORDER_STATE, STEP, cents, euro, fmt, get, post, type Order } from './api';
+import { useLive } from '../live';
 import { Money, Pic, Specs, Stepper } from './parts';
 const when = (ts: number) => new Date(ts).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export function Orders({ open, pack }: { open: (id: number) => void; pack: (ids: number[]) => void }) {
   const [list, setList] = useState<Order[]>(), [err, setErr] = useState(''), [who, setWho] = useState<'all' | 'buyer' | 'seller'>('all');
-  useEffect(() => { get<{ orders: Order[] }>('orders').then((r) => (r.ok ? setList(r.ok.orders) : setErr(r.error))); }, []);
+  const load = () => get<{ orders: Order[] }>('orders').then((r) => (r.ok ? setList(r.ok.orders) : setErr(r.error))); useEffect(() => { load(); }, []); useLive(['note'], load);
   if (err) return <p className="notice">{err}</p>; if (!list) return <p className="mute">Cargando…</p>;
   const shown = list.filter((o) => who === 'all' || o.mine === who), part = (t: string, f: (o: Order) => boolean) => { const l = shown.filter(f), whole = (o: Order) => shown.filter((x) => x.grp && x.grp === o.grp), rows = l.filter((o, i) => whole(o).length < 2 || l.findIndex((x) => x.grp === o.grp) === i); return l.length ? <section><h2>{t} <small>{rows.length}</small></h2>{rows.map((o) => { const g = whole(o); return g.length > 1 ? <button key={o.grp} className="orderrow" onClick={() => pack(g.map((x) => x.id))}><Pic o={o} /><span><b>Pedido de {g.length} artículos</b><small>{o.mine === 'buyer' ? 'Compras a' : 'Vendes a'} {(o.mine === 'buyer' && o.shopName) || o.other || 'cuenta eliminada'}</small><small>{g.every((x) => x.status === o.status) ? ORDER_STATE[o.status] : 'Artículos en distinto punto'}{g.some((x) => x.myTurn) ? ' · te toca responder' : ''}</small></span><strong>{euro(g.reduce((s, x) => s + x.total, 0))}</strong></button> : <button key={o.id} className="orderrow" onClick={() => open(o.id)}><Pic o={o} /><span><b>{o.qty} × {o.name}</b><small>{o.mine === 'buyer' ? 'Compras a' : 'Vendes a'} {(o.mine === 'buyer' && o.shopName) || o.other || 'cuenta eliminada'} · nº {o.id}</small><small>{ORDER_STATE[o.status]}{o.myTurn ? ' · te toca responder' : ''}</small></span><strong>{euro(o.total)}</strong></button>; })}</section> : null; };
   return <><div className="chips">{([['all', 'Todo'], ['buyer', 'Compras'], ['seller', 'Ventas']] as const).map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}</div>
@@ -17,6 +18,7 @@ export function OrderView({ id, chat, seller }: { id: number; chat: (room: strin
   const [d, setD] = useState<{ order: Order; steps: { ts: number; action: string; price: number; qty: number; text: string; mine: boolean }[] }>(), [msg, setMsg] = useState(''), [mode, setMode] = useState<'' | 'counter' | 'cancel'>(''), [price, setPrice] = useState(''), [qty, setQty] = useState(1), [text, setText] = useState(''), [busy, setBusy] = useState(false);
   const load = async () => { const r = await get<any>('orders/' + id); if (!r.ok) return setMsg(r.error); setD(r.ok); setPrice(fmt(r.ok.order.price)); setQty(r.ok.order.qty); };
   useEffect(() => { load(); const f = () => !document.hidden && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, [id]);
+  useLive(['note'], load);
   if (!d) return <p className="mute">{msg || 'Cargando…'}</p>;
   const o = d.order, me = o.mine === 'buyer', done = me ? o.buyerDone : o.sellerDone, theirs = me ? o.sellerDone : o.buyerDone;
   const act = async (b: object, ok: string) => { setBusy(true); const r = await post('orders/' + id, { rev: o.rev, text, ...b }); setBusy(false); setMsg(r.ok ? ok : r.error); if (r.ok) { setMode(''); setText(''); } load(); };

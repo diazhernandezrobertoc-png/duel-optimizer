@@ -1,7 +1,7 @@
-// v19 datos del juego automáticos
-const CACHE = 'duel-1798824816744';
+// v20 jueces, torneos, publicaciones y fase final
+const CACHE = 'duel-1798826466932';
 // data/ no se precachea: se guarda en IndexedDB.
-const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
+const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'fuente-cinzel.woff', 'fuente-inter.woff', 'fuente-saira.woff', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x !== CACHE).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
