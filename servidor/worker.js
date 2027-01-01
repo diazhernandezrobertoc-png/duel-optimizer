@@ -3036,7 +3036,7 @@ async function askBadge(env, me, b) {
     return json5({ ok: true });
   }
   const about = String(b.about ?? "").trim().slice(0, 600);
-  if (about.length < 20) return fail3(400, "Explica en al menos 20 caracteres c\xF3mo se puede comprobar.");
+  if (about.length < 10) return fail3(400, "Explica en al menos 10 letras c\xF3mo se puede comprobar.");
   if (old && ["pending", "verified"].includes(old.status)) return fail3(409, old.status === "pending" ? "Ya la has solicitado." : "Ya la tienes verificada.");
   if (!await allow(env, "modalidad:" + me.id, 8)) return fail3(429, "Demasiadas solicitudes hoy. Prueba ma\xF1ana.");
   await run3(env, "insert into badges(user_id, kind, status, about, created) values(?,?,'pending',?,?) on conflict(user_id, kind) do update set status = 'pending', about = excluded.about, created = excluded.created, decided = null, decided_by = null, reason = '' where badges.status in ('rejected', 'revoked')", me.id, b.kind, about, Date.now());

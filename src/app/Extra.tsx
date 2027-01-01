@@ -186,17 +186,18 @@ function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
   </form>;
 }
 
+const PROOF: Partial<Record<Kind, string>> = { judge: 'Por ejemplo: soy juez de nivel 1 y arbitro en la tienda…', organizer: 'Por ejemplo: organizo los torneos de los sábados en…', creator: 'Por ejemplo: el nombre de mi canal y dónde verlo' };
 function Badges({ me, reload }: { me: Me; reload: () => void }) {
-  const [kind, setKind] = useState<Kind | ''>(''), [about, setAbout] = useState(''), [msg, setMsg] = useState('');
-  const send = async (body: object, ok: string) => { const r = await req('api/badges', 'POST', body); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(''); setAbout(''); reload(); } };
+  const [kind, setKind] = useState<Kind | ''>(''), [about, setAbout] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const send = async (body: object, ok: string) => { setBusy(true); const r = await req('api/badges', 'POST', body); setBusy(false); setMsg(r.status === 200 ? ok : r.j.error); if (r.status === 200) { setKind(''); setAbout(''); reload(); } };
   const mine = me.badges ?? [], free = (Object.keys(KINDS) as Kind[]).filter((k) => k !== 'store' && !mine.some((b) => b.kind === k && (b.status === 'pending' || b.status === 'verified')));
   return <div className="panel"><h3>Modalidades verificadas</h3><p className="mute">Puedes tener varias con esta misma cuenta. Se revisan a mano. La cuenta de tienda se pide en el Mercado, en «Vender como tienda».</p>
     {mine.map((b) => <div className="mrow" key={b.kind}><span className="grow"><b>{KINDS[b.kind]}</b> <span className={'tag b-' + b.status}>{BADGE_STATE[b.status]}</span>{b.reason && <small><br />{b.reason}</small>}</span>
       {b.status === 'pending' && <button onClick={() => send({ kind: b.kind, cancel: true }, 'Solicitud retirada.')}>Retirar</button>}</div>)}
-    {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => setKind(e.target.value as Kind)}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
-      {kind && <><textarea aria-label="Cómo se puede comprobar" maxLength={600} placeholder="Cómo se puede comprobar: nivel de juez, web de la tienda, canal… No escribas números de documentos." value={about} onChange={(e) => setAbout(e.target.value)} />
-        <button className="gold" disabled={about.trim().length < 20} onClick={() => send({ kind, about }, 'Solicitud enviada.')}>Enviar solicitud</button></>}</>}
-    {msg && <p role="status">{msg}</p>}</div>;
+    {!!free.length && <><select aria-label="Modalidad" value={kind} onChange={(e) => { setKind(e.target.value as Kind); setMsg(''); }}><option value="">Solicitar una modalidad…</option>{free.map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}</select>
+      {kind && <><label>¿Cómo se puede comprobar?<textarea maxLength={600} placeholder={PROOF[kind]} value={about} onChange={(e) => { setAbout(e.target.value); setMsg(''); }} /></label><p className="mute">Basta con una frase. No escribas números de documentos.</p>
+        <button className="gold big" disabled={busy} onClick={() => (about.trim().length < 10 ? setMsg('Cuéntalo con un poco más de detalle: al menos 10 letras.') : send({ kind, about }, 'Solicitud enviada. Te avisaremos cuando se revise.'))}>{busy ? 'Enviando…' : 'Enviar solicitud'}</button></>}</>}
+    {msg && <p role="status" className="notice">{msg}</p>}</div>;
 }
 /** Derechos sobre los propios datos y control de las sesiones abiertas. */
 function MyData() {

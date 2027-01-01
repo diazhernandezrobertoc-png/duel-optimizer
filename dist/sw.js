@@ -1,5 +1,5 @@
-// v21 retos diarios, nivel y logros
-const CACHE = 'duel-1798827807819';
+// v22 solicitudes de modalidad con avisos claros
+const CACHE = 'duel-1798836391768';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'fuente-cinzel.woff', 'fuente-inter.woff', 'fuente-saira.woff', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

@@ -1,4 +1,4 @@
-// v21 retos diarios, nivel y logros
+// v22 solicitudes de modalidad con avisos claros
 const CACHE = 'duel-__VERSION__';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'fuente-cinzel.woff', 'fuente-inter.woff', 'fuente-saira.woff', 'icon-192.png', 'icon-512.png', 'icon-180.png', 'favicon.ico', 'brand-logo.png', 'brand-logo-s.png', 'brand-arco-sup.jpg', 'brand-arco-inf.jpg'];

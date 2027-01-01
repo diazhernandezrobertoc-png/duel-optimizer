@@ -48,6 +48,10 @@ import { d1 } from './d1';
   const dueno = await join('dueno', 'CODIGO', true), juez = await join('juez'), ana = await join('ana'), otro = await join('otro');
   for (const [p, n, kind] of [[juez, 'juez', 'judge'], [otro, 'otro', 'organizer']] as any) { await post(p, 'badges', { kind, about: 'Se puede comprobar en mi local' }); await post(dueno, 'admin/badges', { user: uid(n), kind, action: 'verify' }); }
 
+  // SOLICITAR SER JUEZ desde la pantalla, como una persona
+  await ana.getByRole('button', { name: /perfil|cuenta/i }).first().click(); await ana.getByLabel('Modalidad').selectOption('judge'); await ana.getByLabel('¿Cómo se puede comprobar?').fill('Juez'); await btn(ana, 'Enviar solicitud').click(); await ana.getByText('al menos 10 letras', { exact: false }).waitFor(); await ana.locator('.panel', { hasText: 'Modalidades verificadas' }).screenshot({ path: '/tmp/u-0-juez.png' });
+  await ana.getByLabel('¿Cómo se puede comprobar?').fill('Soy juez nivel 1'); await btn(ana, 'Enviar solicitud').click(); await ana.getByText('Solicitud enviada.', { exact: false }).waitFor(); assert.equal((db.prepare("select status from badges where user_id = ? and kind = 'judge'").get(uid('ana')) as any).status, 'pending'); await btn(ana, 'Retirar').click(); await ana.getByText('Solicitud retirada.').waitFor(); await ana.locator('nav').getByRole('button', { name: 'Inicio' }).click(); console.log('solicitud OK');
+
   // JUECES: la consulta llega en vivo, sin nombre, y la respuesta vuelve en vivo.
   await area(ana, 'Reglas y Jueces'); await ana.getByLabel('Buscar reglas').fill('damage step'); await ana.getByText('Qué se activa en el Damage Step').waitFor(); await shot(ana, '1-reglas'); await wide(ana, 'reglas');
   await area2(juez); async function area2(p: any) { await area(p, 'Reglas y Jueces'); await btn(p, 'Panel de juez').click(); await p.getByText('No hay consultas aquí.').waitFor(); }
