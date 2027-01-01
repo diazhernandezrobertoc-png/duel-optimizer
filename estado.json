@@ -1,0 +1,31 @@
+{
+ "revisado": "2027-01-01T17:35:57.743Z",
+ "aviso": "",
+ "error": "",
+ "version": "ad63b2007c8a",
+ "sha256": "ad63b2007c8a72bd437f06cda3077f0e494cceffe9beefa4e870e625a2b908a1",
+ "generado": "2027-01-01T17:35:56.736Z",
+ "cartas": 14108,
+ "impresiones": 85449,
+ "lista": "2026-10-19",
+ "fuente": "2027-01-01T09:16:35Z",
+ "cambios": {
+  "nuevas": {
+   "n": 0,
+   "lista": []
+  },
+  "retiradas": {
+   "n": 0,
+   "lista": []
+  },
+  "cambiadas": {
+   "n": 0,
+   "lista": []
+  },
+  "legalidad": {
+   "n": 0,
+   "lista": []
+  }
+ },
+ "commit": "132e80586382ef11599f388e5cedf3c3bbc0a39b"
+}
