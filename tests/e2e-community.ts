@@ -42,8 +42,7 @@ import { d1 } from './d1';
   const close = (p: any) => btn(sheet(p), 'Cerrar').click();
 
   const dueno = await page(true); await signup(dueno, 'dueno@prueba.com', 'CODIGO'); await dueno.getByText('Herramientas').waitFor();
-  const ana = await page(); await signup(ana, 'ana@prueba.com'); await ana.getByText('Solicitud enviada').waitFor();
-  db.prepare("update users set status = 'active', activated = ?, expires = ? where role = 'user'").run(Date.now(), Date.now() + 30 * 864e5);
+  const ana = await page(); await signup(ana, 'ana@prueba.com'); await ana.getByText('Herramientas').waitFor();
 
   // El propietario crea la comunidad y una invitación
   await btn(dueno, 'Comunidad').click(); await profile(dueno, 'Fundador');

@@ -37,16 +37,33 @@ test('propietario: solo con el código, una vez; nadie se hace administrador', a
   assert.equal(u.role, 'owner'); assert.equal(u.state, 'active');
   assert.equal((await register('y@a.com', { code: 'CODIGO-DUENO' })).status, 403);
   const t = await register('truco@a.com', { role: 'owner', status: 'active' });
-  assert.equal((await me(t.cookie!)).role, 'user'); assert.equal((await me(t.cookie!)).state, 'pending');
+  assert.equal((await me(t.cookie!)).role, 'user'); assert.equal((await me(t.cookie!)).state, 'active');
   assert.ok(!db.prepare('select hash from users').all().some((r: any) => r.hash === pass('dueno@a.com')));
 });
-test('registro pendiente: entra, pero sin acceso a funciones privadas', async () => {
-  const a = await register('ana@a.com'); ana = a.cookie!; anaId = (await me(ana)).id;
-  assert.equal((await me(ana)).state, 'pending');
-  for (const p of ['/api/sync', '/data/catalog.json', '/img/1.jpg', '/api/claude', '/api/admin/users']) assert.equal((await call(p, 'GET', undefined, ana)).status, 403, p);
+test('registro libre: entra al momento como usuario normal', async () => {
+  const a = await register('ana@a.com'); ana = a.cookie!; const u = await me(ana); anaId = u.id;
+  assert.equal(u.state, 'active'); assert.equal(u.role, 'user'); assert.equal(u.expires, null);
+  assert.equal((await call('/data/catalog.json', 'GET', undefined, ana)).status, 200);
+  for (const p of ['/api/claude', '/api/admin/users']) assert.equal((await call(p, 'GET', undefined, ana)).status, 403, p);
   assert.equal((await call('/data/catalog.json')).status, 401);
   assert.equal((await register('ana@a.com')).status, 409);
-  assert.equal((await (await call('/api/me', 'GET', undefined, dueno)).json()).pending, 2);
+});
+test('cuenta que el propietario deja pendiente: entra, pero sin acceso', async () => {
+  await act(dueno, anaId, { action: 'pending' });
+  assert.equal((await me(ana)).state, 'pending');
+  for (const p of ['/api/sync', '/data/catalog.json', '/img/1.jpg']) assert.equal((await call(p, 'GET', undefined, ana)).status, 403, p);
+  assert.equal((await (await call('/api/me', 'GET', undefined, dueno)).json()).pending, 1);
+});
+test('con la comprobación contra robots activa, sin superarla no se crea la cuenta', async () => {
+  env.TURNSTILE_SECRET = 'secreto'; env.TURNSTILE_SITEKEY = 'clave-publica';
+  const old = globalThis.fetch;
+  globalThis.fetch = (async (u: any, i?: any) => String(u).includes('siteverify') ? new Response(JSON.stringify({ success: i.body.get('response') === 'bueno' })) : old(u, i)) as any;
+  assert.equal((await register('robot@a.com')).status, 403);
+  assert.equal((await register('robot@a.com', { captcha: 'malo' })).status, 403);
+  assert.equal((await register('persona@a.com', { captcha: 'bueno' })).status, 200);
+  const cfg = await (await call('/api/config')).json();
+  assert.deepEqual(cfg, { turnstile: 'clave-publica', registro: true }); 
+  globalThis.fetch = old; delete env.TURNSTILE_SECRET; delete env.TURNSTILE_SITEKEY;
 });
 test('sin permiso no se puede administrar ni activarse', async () => {
   assert.equal((await act(ana, anaId, { action: 'approve', months: 12 })).status, 403);

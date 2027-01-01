@@ -240,7 +240,7 @@ export function Account({ me, reload }: { me: Me; reload: () => void }) {
     setOld(''); setNext(''); setMsg('Contraseña cambiada.');
   };
   return <><div className="panel"><h2>Mi perfil</h2><p><b>{u.email}</b> <span className="tag">{ROLE[u.role]}</span></p>
-    <p>{u.role === 'owner' ? 'Acceso permanente.' : `Acceso hasta el ${day(u.expires)} (${left(u.expires)}).`}</p>
+    <p>{u.role === 'owner' || !u.expires ? 'Acceso permanente.' : `Acceso hasta el ${day(u.expires)} (${left(u.expires)}).`}</p>
     <p role="status">{{ guardado: '☁️ Todo guardado en la nube.', pendiente: '☁️ Guardando…', 'sin conexión': '☁️ Sin conexión: se guardará al volver.', error: '⚠️ No se ha podido guardar en la nube. ' + cloud.detail }[cloud.state]}</p>
     <p className="mute">Mazos, colección, compra y combos se guardan solos.</p>
     <div className="row wrap"><button onClick={() => syncNow()}>Sincronizar ahora</button><button onClick={logout}>Cerrar sesión</button></div></div>

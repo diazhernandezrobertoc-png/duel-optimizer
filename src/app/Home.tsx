@@ -26,7 +26,7 @@ export function Home({ me, decks, go, openDeck, read }: { me: Me; decks: Deck[];
       <p>{me.greeting?.text || GREETING.text}</p>
       <div className="row wrap"><button className="gold" onClick={() => go('deck')}>Abrir constructor</button><button onClick={() => go('play')}>Duelo de práctica</button>
         {staff && <button onClick={() => go('admin')}>Administración{me.pending ? ` · ${me.pending} pendiente(s)` : ''}</button>}</div>
-      {u.role !== 'owner' && <p className="mute">Acceso hasta el {day(u.expires)} · {left(u.expires)}</p>}</section>
+      {u.role !== 'owner' && !!u.expires && <p className="mute">Acceso hasta el {day(u.expires)} · {left(u.expires)}</p>}</section>
     <h2>Herramientas</h2>
     <div className="tools">{TOOLS.map(([k, t, d, icon]) => <button key={k} className="tool" onClick={() => go(k)}><span><Svg d={icon} /></span><b>{t}</b><small>{d}</small></button>)}</div>
     <div className="cols">

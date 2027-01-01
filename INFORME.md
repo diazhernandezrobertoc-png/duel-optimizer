@@ -95,3 +95,9 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - Imágenes: base D1 propia `duel-optimizer-img` (binding IMG, `server/images.sql`).
 - Seguridad: CSP, HSTS y demás cabeceras; registro de errores del Worker; cierre de conexiones al suspender.
 - Pruebas: 46 automáticas y dos recorridos de navegador.
+
+## Registro libre (01-01-2027)
+
+- Los usuarios normales entran al registrarse, sin caducidad. El propietario puede suspender, bloquear, poner fechas o cerrar el registro.
+- Turnstile en el registro (TURNSTILE_SITEKEY y secreto TURNSTILE_SECRET). Límite de 5 altas por conexión y 300 en total al día.
+- Pendiente: política de privacidad, condiciones y borrado de cuenta.

@@ -1,5 +1,5 @@
-// v9 guardado automático, recuperación y copias por nombre
-const CACHE = 'duel-1798811436890';
+// v10 registro libre con protección contra bots
+const CACHE = 'duel-1798812002405';
 // data/ no se precachea: se guarda en IndexedDB.
 const FILES = ['./', 'index.html', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-180.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));

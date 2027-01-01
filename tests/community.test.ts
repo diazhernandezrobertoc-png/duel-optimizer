@@ -31,7 +31,8 @@ async function account(name: string, extra: any = {}, approve = true) {
   const c = r.headers.get('set-cookie')!.split(';')[0];
   const id = (await api(c, '/api/me')).user.id;
   users[name] = { c, id };
-  if (approve && !extra.code) await api(users.dueno.c, '/api/admin/users/' + id, { action: 'approve', days: 30 });
+  // El registro es libre; para probar una cuenta sin acceso, el propietario la deja pendiente.
+  if (!approve) await api(users.dueno.c, '/api/admin/users/' + id, { action: 'pending' });
 }
 const u = (n: string) => users[n].c;
 const state = (n: string) => api(u(n), '/api/c/state');

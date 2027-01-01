@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { req, stretch, day, type Me } from './session';
 import { setUser } from './db';
 import { syncNow, startSync } from './sync';
@@ -10,15 +10,35 @@ export async function logout() { await soon(syncNow()); await req('api/logout', 
 
 const Logo = () => <div className="logo"><svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true"><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="none" stroke="#e8c15a" strokeWidth="2.5" /><path d="M24 12l9 12-9 12-9-12z" fill="#e8c15a" /></svg><h1>DUEL <b>OPTIMIZER</b></h1></div>;
 
+/** Comprobación «no soy un robot» de Cloudflare. El script solo se carga al registrarse. */
+function Captcha({ sitekey, onToken }: { sitekey: string; onToken: (t: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const w = window as any;
+    let id: unknown, gone = false;
+    const draw = () => { if (!gone && box.current) id = w.turnstile.render(box.current, { sitekey, theme: 'dark', language: 'es', callback: onToken, 'expired-callback': () => onToken('') }); };
+    if (w.turnstile) draw();
+    else {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'; s.onload = draw;
+      document.head.appendChild(s);
+    }
+    return () => { gone = true; onToken(''); if (id !== undefined) w.turnstile.remove(id); };
+  }, [sitekey]);
+  return <div ref={box} />;
+}
+
 function Login({ onDone }: { onDone: () => void }) {
   const [signup, setSignup] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [recover, setRecover] = useState(false);
+  const [sitekey, setSitekey] = useState(''), [captcha, setCaptcha] = useState(''), [round, setRound] = useState(0);
+  useEffect(() => { req('api/config').then((r) => r.status === 200 && setSitekey(r.j.turnstile)); }, []);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password.length < 8) return setMsg('La contraseña necesita al menos 8 caracteres.');
     setBusy(true); setMsg('');
-    const r = await req(recover ? 'api/recover' : signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(recover || (signup && owner) ? { code } : {}) });
+    const r = await req(recover ? 'api/recover' : signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(recover || (signup && owner) ? { code } : {}), ...(signup ? { captcha } : {}) });
     setBusy(false);
-    if (r.status === 200) onDone(); else setMsg(r.j.error);
+    if (r.status === 200) onDone(); else { setMsg(r.j.error); setRound(round + 1); } // cada comprobación sirve una sola vez
   };
   return <div className="auth"><form onSubmit={send}><Logo />
     <h2>{recover ? 'Recuperar contraseña' : signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
@@ -26,12 +46,13 @@ function Login({ onDone }: { onDone: () => void }) {
     {recover && <label>Código de recuperación<input autoCapitalize="none" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} /></label>}
     <label>{recover ? 'Contraseña nueva (mínimo 8)' : 'Contraseña (mínimo 8)'}<input type="password" autoComplete={signup || recover ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {signup && owner && <label>Código de propietario<input autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+    {signup && sitekey && <Captcha key={round} sitekey={sitekey} onToken={setCaptcha} />}
     {msg && <p role="alert" className="warn">{msg}</p>}
-    <button className="gold big" disabled={busy}>{busy ? 'Un momento…' : recover ? 'Cambiar y entrar' : signup ? 'Registrarme' : 'Entrar'}</button>
+    <button className="gold big" disabled={busy || (signup && !!sitekey && !captcha)}>{busy ? 'Un momento…' : recover ? 'Cambiar y entrar' : signup ? 'Registrarme' : 'Entrar'}</button>
     {!recover && <button type="button" className="wide" onClick={() => { setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>}
     {!signup && <button type="button" className="link" onClick={() => { setRecover(!recover); setCode(''); setMsg(''); }}>{recover ? 'Volver' : 'He olvidado mi contraseña'}</button>}
     {signup && <button type="button" className="link" onClick={() => setOwner(!owner)}>{owner ? 'No tengo código' : 'Soy el propietario'}</button>}
-    <p className="mute">Tu cuenta se activa cuando el administrador la aprueba. Tus mazos se guardan en tu cuenta en la nube y el administrador puede acceder a esos datos. Si olvidas la contraseña, usa tu código de recuperación o pide una temporal al administrador.</p>
+    <p className="mute">El registro es gratuito y entras al momento. Tus mazos se guardan en tu cuenta en la nube y el administrador puede acceder a esos datos. Si olvidas la contraseña, usa tu código de recuperación o pide una temporal al administrador.</p>
   </form></div>;
 }
 

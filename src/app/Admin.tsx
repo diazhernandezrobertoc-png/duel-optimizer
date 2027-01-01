@@ -27,7 +27,7 @@ function UserCard({ u, me, reload }: { u: User; me: User; reload: () => void }) 
   };
   const fresh = u.status === 'pending' || u.status === 'rejected';
   return <details className="panel user"><summary><span>{u.email}</span> <span className={'tag s-' + u.state}>{STATE[u.state]}</span></summary>
-    <p className="mute">{ROLE[u.role]} · Registro {day(u.created)}<br />Activación {day(u.activated)} · Caducidad {day(u.expires)}<br />Tiempo restante: {u.role === 'owner' ? 'permanente' : left(u.expires)}
+    <p className="mute">{ROLE[u.role]} · Registro {day(u.created)}<br />Activación {day(u.activated)} · Caducidad {day(u.expires)}<br />Tiempo restante: {u.role === 'owner' || (u.state === 'active' && !u.expires) ? 'permanente' : left(u.expires)}
       {u.activated && u.expires ? ` · Duración ${Math.round((u.expires - u.activated) / 864e5)} días` : ''}</p>
     {locked ? <p className="mute">{u.role === 'owner' ? 'Cuenta propietaria protegida.' : 'No puedes modificar esta cuenta.'}</p> : <>
       <h3>{fresh ? 'Aprobar durante' : 'Ampliar'}</h3>
@@ -55,7 +55,7 @@ function UserCard({ u, me, reload }: { u: User; me: User; reload: () => void }) 
 type Section = 'users' | 'stats' | 'news' | 'config' | 'claude';
 export function Admin({ me, cards, deck, reload }: { me: Me; cards: Card[]; deck: Deck; reload: () => void }) {
   const owner = me.user.role === 'owner';
-  const [section, setSection] = useState<Section>('users'), [users, setUsers] = useState<User[]>([]), [filter, setFilter] = useState('pending'), [q, setQ] = useState(''), [msg, setMsg] = useState('');
+  const [section, setSection] = useState<Section>('users'), [users, setUsers] = useState<User[]>([]), [filter, setFilter] = useState('all'), [q, setQ] = useState(''), [msg, setMsg] = useState('');
   const [activity, setActivity] = useState<any>(), [title, setTitle] = useState(''), [text, setText] = useState(''), [cfg, setCfg] = useState<{ registro: boolean; contacto: string }>();
   const load = async () => { const r = await req('api/admin/users'); if (r.status === 200) setUsers(r.j.users); else setMsg(r.j.error); reload(); };
   useEffect(() => { load(); }, []);

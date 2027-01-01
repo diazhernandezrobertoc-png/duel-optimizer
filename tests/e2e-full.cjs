@@ -7,17 +7,17 @@ const { DatabaseSync } = require('node:sqlite');
   const db = new DatabaseSync(':memory:'); db.exec(fs.readFileSync('server/schema.sql', 'utf8') + fs.readFileSync('server/community.sql', 'utf8'));
   const DB = { prepare: (q) => { let a = []; const s = { bind: (...x) => { a = x.map((v) => (v instanceof ArrayBuffer ? new Uint8Array(v) : v)); return s; }, first: async () => db.prepare(q).get(...a) ?? null, all: async () => ({ results: db.prepare(q).all(...a) }), run: async () => db.prepare(q).run(...a) }; return s; } };
   let pool;
-  const env = { DB, SRC_BASE: 'https://src.test', OWNER_CODE_HASH: require('crypto').createHash('sha256').update('CODIGO').digest('hex'), AI: { run: async (_m, x) => { pool = x.messages[1].content.split('CANDIDATAS:\n')[1].split('\n')[0].split(' | ')[0]; return { response: JSON.stringify([{ add: +pool, remove: null, qty: 1, reason: 'PRUEBA' }]) }; } } };
+  const env = { DB, TURNSTILE_SITEKEY: 'prueba', TURNSTILE_SECRET: 'prueba', SRC_BASE: 'https://src.test', OWNER_CODE_HASH: require('crypto').createHash('sha256').update('CODIGO').digest('hex'), AI: { run: async (_m, x) => { pool = x.messages[1].content.split('CANDIDATAS:\n')[1].split('\n')[0].split(' | ')[0]; return { response: JSON.stringify([{ add: +pool, remove: null, qty: 1, reason: 'PRUEBA' }]) }; } } };
   const types = { jpg: 'image/jpeg' };
   // La fuente (GitHub) se sustituye por la carpeta dist; las imágenes externas no están disponibles aquí.
-  global.fetch = async (u) => { u = String(u); if (!u.startsWith('https://src.test')) return new Response('', { status: 404 });
+  global.fetch = async (u) => { u = String(u); if (u.includes('siteverify')) return new Response('{"success":true}'); if (!u.startsWith('https://src.test')) return new Response('', { status: 404 });
     const f = 'dist' + new URL(u).pathname; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response('', { status: 404 }); };
   const srv = http.createServer(async (q, r) => { const chunks = []; for await (const c of q) chunks.push(c);
     const res = await worker.fetch(new Request('http://localhost:8124' + q.url, { method: q.method, headers: q.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
     r.writeHead(res.status, Object.fromEntries(res.headers)); r.end(Buffer.from(await res.arrayBuffer())); }).listen(8124);
   const b = await chromium.launch(), dev = { ...devices['iPhone 13'], defaultBrowserType: undefined };
   const csp = [];
-  const page = async () => { const p = await (await b.newContext({ ...dev })).newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text())); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
+  const page = async () => { const ctx = await b.newContext({ ...dev }); await ctx.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ contentType: 'text/javascript', body: "window.turnstile={render:(el,o)=>{el.textContent='No soy un robot';setTimeout(()=>o.callback('ok'),50);return 1},remove(){}}" })); const p = await ctx.newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text())); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
   const signup = async (p, mail, code) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo o usuario anterior').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
     if (code) { await p.getByRole('button', { name: 'Soy el propietario' }).click(); await p.getByLabel('Código de propietario').fill(code); } await p.getByRole('button', { name: 'Registrarme' }).click(); };
   const enter = async (p) => { await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByPlaceholder('Buscar carta por nombre…').waitFor(); await p.getByText('Descargando catálogo…').waitFor({ state: 'detached' }); };
@@ -69,11 +69,10 @@ const { DatabaseSync } = require('node:sqlite');
   const rec = await q.locator('.code').textContent();
   const z = await page(); await z.getByRole('button', { name: 'He olvidado mi contraseña' }).click(); await z.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await z.getByLabel('Código de recuperación').fill(rec); await z.getByLabel('Contraseña nueva (mínimo 8)').fill('clave-nueva-2'); await z.getByRole('button', { name: 'Cambiar y entrar' }).click(); await z.getByText('Herramientas').waitFor();
   await p.reload(); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); await p.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-nueva-2'); await p.getByRole('button', { name: 'Entrar' }).click(); await p.getByText('Herramientas').waitFor();
-  // Usuario nuevo: pendiente, aprobado, caducado, renovado y suspendido
-  const u = await page(); await signup(u, 'amigo@prueba.com'); await u.getByText('Solicitud enviada').waitFor(); await u.screenshot({ path: '/tmp/pending.png' });
+  // Usuario nuevo: entra solo; después caducado, renovado y suspendido
+  const u = await page(); await signup(u, 'amigo@prueba.com'); await u.getByText('Herramientas').waitFor(); // registro libre: entra sin aprobación
   await p.locator('nav').getByRole('button', { name: 'Inicio' }).click(); await p.getByRole('button', { name: /^Administración/ }).click();
-  const card = p.locator('details.user', { hasText: 'amigo@prueba.com' }); await btn('Actualizar').click(); await card.locator('summary').click(); await card.getByRole('button', { name: '30 días' }).click();
-  await u.getByRole('button', { name: 'Comprobar de nuevo' }).click(); await u.getByText('Herramientas').waitFor();
+  await btn('Actualizar').click(); await p.locator('details.user', { hasText: 'amigo@prueba.com' }).waitFor();
   assert.strictEqual(await u.getByRole('button', { name: /^Administración/ }).count(), 0);
   assert.strictEqual(await u.evaluate(async () => (await fetch('api/admin/users')).status), 403);
   assert.strictEqual(await u.evaluate(async () => (await fetch('api/claude')).status), 403);
