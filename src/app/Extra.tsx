@@ -6,6 +6,7 @@ import { analyze, searchLinks, suggestRoles, ROLES } from '../core/analyze';
 import { mathSuggestions } from '../core/optimize';
 import { advise, type Advice } from '../core/advisor';
 import { get, put, type Item } from './db';
+import { syncNow, syncState } from './sync';
 import { buildDeck } from '../core/builder';
 import { req, stretch, day, left, ROLE, type Me, type Greeting } from './session';
 import { GREETING } from './Home';
@@ -15,7 +16,11 @@ export const pct = (x: number) => (x * 100).toFixed(1) + ' %';
 const uid = () => crypto.randomUUID();
 export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
   const [v, set] = useState<T>(initial);
-  useEffect(() => { get<T>(key).then((x) => x !== undefined && set(x)).catch(() => {}); }, [key]);
+  useEffect(() => {
+    const load = () => { get<T>(key).then((x) => x !== undefined && set(x)).catch(() => {}); };
+    load(); window.addEventListener('duel-datos', load);
+    return () => window.removeEventListener('duel-datos', load);
+  }, [key]);
   return [v, (x: T) => { set(x); put(key, x).catch(() => alert('No se pudo guardar.')); }];
 }
 export function Tabs<T extends string>({ items, value, onChange }: { items: [T, string][]; value: T; onChange: (v: T) => void }) {
@@ -201,7 +206,6 @@ export function Meta({ byId }: { byId: Map<number, Card> }) {
   </>;
 }
 
-const KEYS = ['decks', 'coleccion', 'compra', 'combos', 'meta'];
 const FIELDS: [keyof Greeting, string, number][] = [['top', 'Saludo', 30], ['name', 'Cómo quieres que te llame', 30], ['text', 'Mensaje', 140]];
 function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
   const [form, setForm] = useState<Greeting>(me.greeting ?? {}), [msg, setMsg] = useState('');
@@ -222,22 +226,12 @@ function GreetingForm({ me, reload }: { me: Me; reload: () => void }) {
 export function Account({ me, reload }: { me: Me; reload: () => void }) {
   const u = me.user;
   const [msg, setMsg] = useState(''), [old, setOld] = useState(''), [next, setNext] = useState('');
-  const upload = async (force: boolean): Promise<void> => {
-    const data: Record<string, unknown> = {}; for (const k of KEYS) data[k] = (await get(k)) ?? [];
-    let version = (await get<number>('nube')) ?? 0;
-    if (force) version = (await req('api/sync')).j.version;
-    const { status, j } = await req('api/sync', 'PUT', { version, data });
-    if (status === 409) return confirm('La nube tiene cambios de otro dispositivo. ¿Sustituirlos por los de este?') ? upload(true) : setMsg('No se ha subido nada.');
-    if (status !== 200) return setMsg(j.error);
-    await put('nube', j.version); setMsg('Datos guardados en la nube.');
-  };
-  const download = async () => {
-    const { status, j } = await req('api/sync');
-    if (status !== 200) return setMsg(j.error);
-    if (!j.data) return setMsg('Todavía no hay datos en la nube.');
-    if (!confirm('Se sustituirán los datos de este dispositivo por los de la nube.')) return;
-    for (const k of KEYS) if (Array.isArray(j.data[k])) await put(k, j.data[k]);
-    await put('nube', j.version); location.reload();
+  const [cloud, setCloud] = useState(syncState()), [pass, setPass] = useState(''), [code, setCode] = useState('');
+  useEffect(() => { const f = () => setCloud(syncState()); window.addEventListener('duel-estado', f); syncNow(); return () => window.removeEventListener('duel-estado', f); }, []);
+  const recovery = async () => {
+    const r = await req('api/recovery', 'POST', { password: await stretch(u.email, pass) });
+    if (r.status !== 200) return setMsg(r.j.error);
+    setPass(''); setCode(r.j.code); setMsg(''); reload();
   };
   const change = async () => {
     if (next.length < 8) return setMsg('La contraseña nueva necesita al menos 8 caracteres.');
@@ -247,7 +241,13 @@ export function Account({ me, reload }: { me: Me; reload: () => void }) {
   };
   return <><div className="panel"><h2>Mi perfil</h2><p><b>{u.email}</b> <span className="tag">{ROLE[u.role]}</span></p>
     <p>{u.role === 'owner' ? 'Acceso permanente.' : `Acceso hasta el ${day(u.expires)} (${left(u.expires)}).`}</p>
-    <div className="row wrap"><button className="gold" onClick={() => upload(false)}>Subir a la nube</button><button onClick={download}>Bajar de la nube</button><button onClick={logout}>Cerrar sesión</button></div></div>
+    <p role="status">{{ guardado: '☁️ Todo guardado en la nube.', pendiente: '☁️ Guardando…', 'sin conexión': '☁️ Sin conexión: se guardará al volver.', error: '⚠️ No se ha podido guardar en la nube. ' + cloud.detail }[cloud.state]}</p>
+    <p className="mute">Mazos, colección, compra y combos se guardan solos.</p>
+    <div className="row wrap"><button onClick={() => syncNow()}>Sincronizar ahora</button><button onClick={logout}>Cerrar sesión</button></div></div>
+    <div className="panel"><h3>Código de recuperación</h3>
+      <p>{me.recovery ? 'Ya tienes un código. Si creas otro, el anterior deja de valer.' : '⚠️ Aún no tienes código. Sin él no podrás recuperar tu contraseña por tu cuenta.'}</p>
+      {code ? <><p className="code">{code}</p><p className="mute">Apúntalo ahora en un lugar seguro. No se volverá a mostrar y sirve una sola vez.</p><button onClick={() => setCode('')}>Ya lo he guardado</button></>
+        : <><input type="password" autoComplete="current-password" placeholder="Tu contraseña actual" value={pass} onChange={(e) => setPass(e.target.value)} /><button className="gold" disabled={pass.length < 8} onClick={recovery}>Crear código</button></>}</div>
     <GreetingForm me={me} reload={reload} />
     <details className="panel"><summary>Cambiar contraseña</summary>
       <input type="password" placeholder="Contraseña actual" value={old} onChange={(e) => setOld(e.target.value)} />

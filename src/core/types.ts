@@ -7,6 +7,8 @@ export interface Card {
   desc: string; type: string; frame: string; race: string; attribute?: string;
   level?: number; link?: number; atk?: number; def?: number; archetypes: string[];
   ban: Ban; tcg: boolean;
+  /** Cartas que cuentan como el mismo nombre (incluida ella) para el máximo de copias. */
+  same?: number[];
   sets: { lang: string; code: string; name: string; rarity: string; cm: [string, number][] }[];
 }
 export interface Deck { updated?: number;

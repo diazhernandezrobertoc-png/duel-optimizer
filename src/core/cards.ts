@@ -2,7 +2,15 @@ import type { Card } from './types';
 
 /** Reconstruye las cartas a partir del catálogo compacto generado por scripts/import.mjs. */
 export function unpack(file: any): Card[] {
-  return file.cards.map((c: any) => ({ ...c, sets: c.sets.map(([lang, code, n, r, cm]: [string, string, number, number, [string, number][]?]) => ({ lang, code, name: file.setNames[n], rarity: file.rarities[r], cm: cm ?? [] })) }));
+  return groupByName(file.cards.map((c: any) => ({ ...c, sets: c.sets.map(([lang, code, n, r, cm]: [string, string, number, number, [string, number][]?]) => ({ lang, code, name: file.setNames[n], rarity: file.rarities[r], cm: cm ?? [] })) })));
+}
+/** «This card's name is always treated as "X"»: comparte con X el máximo de copias. */
+export function groupByName(cards: Card[]): Card[] {
+  const name = (c: Card) => c.desc.match(/This card's name is always treated as "([^"]+)"/)?.[1] ?? c.name;
+  const groups = new Map<string, Card[]>();
+  for (const c of cards) { const k = name(c), g = groups.get(k); if (g) g.push(c); else groups.set(k, [c]); }
+  for (const g of groups.values()) if (g.length > 1) { const ids = g.map((c) => c.id); for (const c of g) c.same = ids; }
+  return cards;
 }
 export const ES_STATUS = { oficial: 'Verificado oficialmente', secundaria: 'Fuente secundaria', pendiente: 'Pendiente de verificación' };
 export const cardmarketUrl = (query: string) => `https://www.cardmarket.com/es/YuGiOh/Products/Search?searchString=${encodeURIComponent(query)}`;

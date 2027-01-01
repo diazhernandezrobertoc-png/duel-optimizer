@@ -571,6 +571,7 @@ export class Hub {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/send') { const { users, msg } = await request.json(); this.send(users, msg); return new Response('ok'); }
+    if (url.pathname === '/close') { const { users } = await request.json(); for (const u of users) for (const ws of this.state.getWebSockets(u)) try { ws.close(1008, 'sin acceso'); } catch {} return new Response('ok'); }
     if (url.pathname === '/online') return new Response(JSON.stringify(this.online()));
     const user = url.searchParams.get('user'), pair = new WebSocketPair();
     const first = !this.state.getWebSockets(user).length;

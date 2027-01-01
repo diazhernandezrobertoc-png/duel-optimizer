@@ -1,33 +1,37 @@
 import React, { useEffect, useState } from 'react';
 import { req, stretch, day, type Me } from './session';
 import { setUser } from './db';
+import { syncNow, startSync } from './sync';
 
 const store = { get: () => { try { return JSON.parse(localStorage.getItem('do_me') ?? 'null') as Me | null; } catch { return null; } }, set: (v: Me | null) => { try { v ? localStorage.setItem('do_me', JSON.stringify(v)) : localStorage.removeItem('do_me'); } catch {} } };
 
-export async function logout() { await req('api/logout', 'POST', {}); store.set(null); location.reload(); }
+const soon = (p: Promise<unknown>) => Promise.race([p, new Promise((ok) => setTimeout(ok, 6000))]);
+export async function logout() { await soon(syncNow()); await req('api/logout', 'POST', {}); store.set(null); location.reload(); }
 
 const Logo = () => <div className="logo"><svg viewBox="0 0 48 48" width="64" height="64" aria-hidden="true"><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="none" stroke="#e8c15a" strokeWidth="2.5" /><path d="M24 12l9 12-9 12-9-12z" fill="#e8c15a" /></svg><h1>DUEL <b>OPTIMIZER</b></h1></div>;
 
 function Login({ onDone }: { onDone: () => void }) {
-  const [signup, setSignup] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const [signup, setSignup] = useState(false), [email, setEmail] = useState(''), [password, setPassword] = useState(''), [code, setCode] = useState(''), [owner, setOwner] = useState(false), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [recover, setRecover] = useState(false);
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     if (password.length < 8) return setMsg('La contraseña necesita al menos 8 caracteres.');
     setBusy(true); setMsg('');
-    const r = await req(signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(signup && owner ? { code } : {}) });
+    const r = await req(recover ? 'api/recover' : signup ? 'api/register' : 'api/login', 'POST', { email, password: await stretch(email, password), ...(recover || (signup && owner) ? { code } : {}) });
     setBusy(false);
     if (r.status === 200) onDone(); else setMsg(r.j.error);
   };
   return <div className="auth"><form onSubmit={send}><Logo />
-    <h2>{signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
+    <h2>{recover ? 'Recuperar contraseña' : signup ? 'Crea tu cuenta' : 'Inicia sesión'}</h2>
     <label>Correo o usuario anterior<input type="text" inputMode="email" autoComplete="username" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-    <label>Contraseña (mínimo 8)<input type="password" autoComplete={signup ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+    {recover && <label>Código de recuperación<input autoCapitalize="none" autoComplete="off" required value={code} onChange={(e) => setCode(e.target.value)} /></label>}
+    <label>{recover ? 'Contraseña nueva (mínimo 8)' : 'Contraseña (mínimo 8)'}<input type="password" autoComplete={signup || recover ? 'new-password' : 'current-password'} required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
     {signup && owner && <label>Código de propietario<input autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)} /></label>}
     {msg && <p role="alert" className="warn">{msg}</p>}
-    <button className="gold big" disabled={busy}>{busy ? 'Un momento…' : signup ? 'Registrarme' : 'Entrar'}</button>
-    <button type="button" className="wide" onClick={() => { setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>
+    <button className="gold big" disabled={busy}>{busy ? 'Un momento…' : recover ? 'Cambiar y entrar' : signup ? 'Registrarme' : 'Entrar'}</button>
+    {!recover && <button type="button" className="wide" onClick={() => { setSignup(!signup); setMsg(''); }}>{signup ? 'Ya tengo cuenta' : 'Crear cuenta'}</button>}
+    {!signup && <button type="button" className="link" onClick={() => { setRecover(!recover); setCode(''); setMsg(''); }}>{recover ? 'Volver' : 'He olvidado mi contraseña'}</button>}
     {signup && <button type="button" className="link" onClick={() => setOwner(!owner)}>{owner ? 'No tengo código' : 'Soy el propietario'}</button>}
-    <p className="mute">Tu cuenta se activa cuando el administrador la aprueba. Si olvidas la contraseña, el administrador te dará una temporal. El administrador puede acceder a los datos que guardes en la nube.</p>
+    <p className="mute">Tu cuenta se activa cuando el administrador la aprueba. Tus mazos se guardan en tu cuenta en la nube y el administrador puede acceder a esos datos. Si olvidas la contraseña, usa tu código de recuperación o pide una temporal al administrador.</p>
   </form></div>;
 }
 
@@ -50,11 +54,16 @@ export function Gate({ children }: { children: (me: Me, reload: () => void) => R
   const [me, setMe] = useState<Me | null>(), [offline, setOffline] = useState(false);
   const load = async () => {
     const r = await req('api/me');
-    if (r.status === 200) { store.set(r.j); await setUser(r.j.user.id); setOffline(false); return setMe(r.j); }
+    if (r.status === 200) {
+      store.set(r.j); await setUser(r.j.user.id); setOffline(false);
+      // Los datos de la nube se traen antes de abrir la app.
+      if (r.j.user.state === 'active') { startSync(); await soon(syncNow()); }
+      return setMe(r.j);
+    }
     if (r.status === 401) { store.set(null); return setMe(null); }
     // Sin conexión: solo se entra si el último acceso guardado sigue en vigor.
     const c = store.get();
-    if (c && c.user.state === 'active' && (!c.user.expires || c.user.expires > Date.now())) { await setUser(c.user.id); return setMe(c); }
+    if (c && c.user.state === 'active' && (!c.user.expires || c.user.expires > Date.now())) { await setUser(c.user.id); startSync(); return setMe(c); }
     setOffline(true);
   };
   useEffect(() => { load(); const f = () => document.visibilityState === 'visible' && load(); document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f); }, []);

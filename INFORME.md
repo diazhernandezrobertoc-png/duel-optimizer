@@ -86,3 +86,12 @@ No hay recuperación de contraseña ni actualización automática del catálogo.
 - Archivos: en D1, 1,5 MB por archivo, 30 al día y 40 MB por persona, 300 MB en total. R2 no se usa (exige método de pago).
 - Pruebas: `tsx --test tests/*.test.ts` y `NODE_PATH=$(npm root -g) tsx tests/e2e-community.ts`.
 - Pendiente: notificaciones del teléfono (push), llamadas de voz/vídeo y torneos gestionados.
+
+## Reparaciones tras la auditoría (01-01-2027)
+
+- Copias: las cartas «siempre tratadas como» otra comparten el máximo.
+- Recuperación: código de un solo uso creado en el perfil (`/api/recovery`, `/api/recover`).
+- Nube: guardado automático y fusión entre dispositivos (`src/app/sync.ts`, `src/core/merge.ts`).
+- Imágenes: base D1 propia `duel-optimizer-img` (binding IMG, `server/images.sql`).
+- Seguridad: CSP, HSTS y demás cabeceras; registro de errores del Worker; cierre de conexiones al suspender.
+- Pruebas: 46 automáticas y dos recorridos de navegador.

@@ -16,7 +16,8 @@ const { DatabaseSync } = require('node:sqlite');
     const res = await worker.fetch(new Request('http://localhost:8124' + q.url, { method: q.method, headers: q.headers, body: chunks.length ? Buffer.concat(chunks) : undefined }), env);
     r.writeHead(res.status, Object.fromEntries(res.headers)); r.end(Buffer.from(await res.arrayBuffer())); }).listen(8124);
   const b = await chromium.launch(), dev = { ...devices['iPhone 13'], defaultBrowserType: undefined };
-  const page = async () => { const p = await (await b.newContext({ ...dev })).newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
+  const csp = [];
+  const page = async () => { const p = await (await b.newContext({ ...dev })).newPage(); p.errors = []; p.on('pageerror', (e) => p.errors.push(e.message)); p.on('console', (m) => /Content Security Policy/i.test(m.text()) && csp.push(m.text())); p.on('dialog', (d) => d.accept()); await p.goto('http://localhost:8124/'); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); return p; };
   const signup = async (p, mail, code) => { await p.getByRole('button', { name: 'Crear cuenta' }).click(); await p.getByLabel('Correo o usuario anterior').fill(mail); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
     if (code) { await p.getByRole('button', { name: 'Soy el propietario' }).click(); await p.getByLabel('Código de propietario').fill(code); } await p.getByRole('button', { name: 'Registrarme' }).click(); };
   const enter = async (p) => { await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByPlaceholder('Buscar carta por nombre…').waitFor(); await p.getByText('Descargando catálogo…').waitFor({ state: 'detached' }); };
@@ -45,7 +46,7 @@ const { DatabaseSync } = require('node:sqlite');
   await btn('Colección').click(); await p.getByPlaceholder('Añadir carta a mi colección…').fill('Mago Oscuro'); await p.locator('.hit').first().click();
   await p.getByText('Faltan para «copia»: 11').waitFor(); await btn('Pasar a la lista de compra').click();
   await btn('Lista de compra').click(); await p.getByText('2× Mago Oscuro').waitFor();
-  await p.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await btn('Subir a la nube').click(); await p.getByText('Datos guardados en la nube.').waitFor();
+  await p.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await p.getByText('Todo guardado en la nube.').waitFor();
   await btn('Analizar').click(); await btn('Jugar').click(); const before = await p.locator('header select').first().inputValue(); const v = await p.locator('header select option', { hasText: 'Mazo de Mago' }).first().getAttribute('value'); await p.locator('header select').first().selectOption(v); await btn('Repartir mano').click();
   const want = p.getByRole('button', { name: /dame esas cartas/ }); if (await want.count()) await want.first().click();
   await p.getByText('Paso 1 de', { exact: false }).waitFor(); await btn('Siguiente').click(); await p.screenshot({ path: '/tmp/play.png', fullPage: true });
@@ -57,7 +58,17 @@ const { DatabaseSync } = require('node:sqlite');
   // Segundo dispositivo del propietario: entra y baja los datos
   const q = await page(); await q.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await q.getByLabel('Contraseña (mínimo 8)').fill('clave-segura'); await q.getByRole('button', { name: 'Entrar' }).click(); await enter(q);
   await q.locator('header').getByRole('button', { name: 'Mi perfil' }).click();
-  await Promise.all([q.waitForEvent('load'), q.getByRole('button', { name: 'Bajar de la nube' }).click()]); await enter(q); await q.getByText('MAIN 12/60').waitFor();
+  // Sin pulsar nada: los mazos del primer dispositivo ya están, y lo que se cambia aquí llega al otro.
+  await q.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await q.locator('header select option', { hasText: 'copia' }).first().waitFor({ state: 'attached' });
+  await q.locator('header select').first().selectOption({ label: 'copia' }); await q.getByText('MAIN 13/60').waitFor(); // incluye la carta añadida después desde «Consejos»
+  await q.getByRole('button', { name: 'Nuevo', exact: true }).click(); await q.getByLabel('Nombre del mazo').fill('Desde el segundo');
+  await q.locator('header').getByRole('button', { name: 'Mi perfil' }).click(); await q.getByText('Todo guardado en la nube.').waitFor();
+  await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' });
+  // Código de recuperación: se crea en el perfil y sirve para entrar con una contraseña nueva.
+  await q.getByPlaceholder('Tu contraseña actual').fill('clave-segura'); await q.getByRole('button', { name: 'Crear código' }).click();
+  const rec = await q.locator('.code').textContent();
+  const z = await page(); await z.getByRole('button', { name: 'He olvidado mi contraseña' }).click(); await z.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await z.getByLabel('Código de recuperación').fill(rec); await z.getByLabel('Contraseña nueva (mínimo 8)').fill('clave-nueva-2'); await z.getByRole('button', { name: 'Cambiar y entrar' }).click(); await z.getByText('Herramientas').waitFor();
+  await p.reload(); await p.getByRole('heading', { name: 'Inicia sesión' }).waitFor(); await p.getByLabel('Correo o usuario anterior').fill('dueno@prueba.com'); await p.getByLabel('Contraseña (mínimo 8)').fill('clave-nueva-2'); await p.getByRole('button', { name: 'Entrar' }).click(); await p.getByText('Herramientas').waitFor();
   // Usuario nuevo: pendiente, aprobado, caducado, renovado y suspendido
   const u = await page(); await signup(u, 'amigo@prueba.com'); await u.getByText('Solicitud enviada').waitFor(); await u.screenshot({ path: '/tmp/pending.png' });
   await p.locator('nav').getByRole('button', { name: 'Inicio' }).click(); await p.getByRole('button', { name: /^Administración/ }).click();
@@ -79,8 +90,8 @@ const { DatabaseSync } = require('node:sqlite');
   assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal admin');
   await p.locator('nav').getByRole('button', { name: 'Mazo' }).click();
   assert.deepStrictEqual([...p.errors, ...q.errors, ...u.errors], []);
-  console.log('E2E completo OK');
+  assert.deepStrictEqual(csp, []); console.log('E2E completo OK');
   await p.evaluate(() => navigator.serviceWorker.ready); await p.waitForTimeout(500); srv.closeAllConnections(); srv.close();
-  await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.getByText(/MAIN 1[3-5]\/60/).waitFor(); console.log('Sin conexión OK');
+  await p.reload(); await p.getByText('Herramientas').waitFor(); await p.locator('nav').getByRole('button', { name: 'Mazo' }).click(); await p.locator('header select option', { hasText: 'Desde el segundo' }).waitFor({ state: 'attached' }); console.log('Sin conexión OK');
   await b.close(); process.exit(0);
 })().catch((e) => { console.error(e.message.slice(0, 900)); process.exit(1); });

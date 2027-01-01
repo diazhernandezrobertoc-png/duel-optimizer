@@ -4,6 +4,8 @@ import { isExtra, isToken, displayName } from './cards';
 export const MAX = { main: 60, extra: 15, side: 15 } as const;
 export const limitOf = (c: Card) => ({ Forbidden: 0, Limited: 1, 'Semi-Limited': 2, Unlimited: 3 })[c.ban];
 export const copies = (d: Deck, id: number) => [...d.main, ...d.extra, ...d.side].filter((x) => x === id).length;
+/** Copias que cuentan para el límite: todas las cartas con el mismo nombre. */
+export const named = (d: Deck, c: Card) => (c.same ?? [c.id]).reduce((n, id) => n + copies(d, id), 0);
 export const zoneFor = (c: Card): Zone => (isExtra(c) ? 'extra' : 'main');
 export const emptyDeck = (name = 'Mazo nuevo'): Deck =>
   ({ id: crypto.randomUUID(), name, updated: Date.now(), main: [], extra: [], side: [], roles: {} });
@@ -13,7 +15,7 @@ export function addError(d: Deck, c: Card, zone: Zone): string | null {
   if (!c.tcg) return 'No consta como publicada en TCG.';
   if (zone === 'main' && isExtra(c)) return 'Esta carta va en el Extra Deck.';
   if (zone === 'extra' && !isExtra(c)) return 'Esta carta no puede ir en el Extra Deck.';
-  if (copies(d, c.id) >= limitOf(c))
+  if (named(d, c) >= limitOf(c))
     return limitOf(c) === 0 ? 'Carta prohibida.' : `Máximo ${limitOf(c)} copia(s) entre Main, Extra y Side.`;
   if (d[zone].length >= MAX[zone]) return `${zone.toUpperCase()} Deck completo (${MAX[zone]}).`;
   return null;
@@ -33,9 +35,9 @@ export function validate(d: Deck, byId: Map<number, Card>): string[] {
   for (const id of new Set([...d.main, ...d.extra, ...d.side])) {
     const c = byId.get(id);
     if (!c) { out.push(`Carta ${id} no encontrada en el catálogo.`); continue; }
-    const n = copies(d, id);
+    const n = named(d, c);
     if (!c.tcg) out.push(`${displayName(c)}: no consta en TCG.`);
-    if (n > limitOf(c)) out.push(`${displayName(c)}: ${n} copias, permitidas ${limitOf(c)}.`);
+    if (n > limitOf(c) && (!c.same || id === c.same.find((x) => copies(d, x)))) out.push(`${displayName(c)}: ${n} copias${c.same ? ' contando las de igual nombre' : ''}, permitidas ${limitOf(c)}.`);
   }
   return out;
 }

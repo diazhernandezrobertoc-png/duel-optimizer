@@ -119,3 +119,5 @@ input[type=date]{min-height:46px}.event{border-top:1px solid var(--line);padding
 .comm.pane-chat>.rail,.comm.pane-chat>.chans,.comm.pane-members>.rail,.comm.pane-members>.chans{display:none}
 .comm.pane-chat>.chat{display:flex}.comm.pane-members>.people{display:flex;width:auto}
 }
+
+.code { font: 700 1.15rem ui-monospace, monospace; letter-spacing: .08em; color: #e8c15a; user-select: all; word-break: break-all; }

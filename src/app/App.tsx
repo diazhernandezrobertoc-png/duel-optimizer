@@ -108,6 +108,15 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       if (latest && latest.version !== stored.manifest.version) setNewer(latest.version);
     } catch { setStatus('No se puede usar el almacenamiento del navegador (¿modo privado?).'); }
   })(); }, []);
+  // Llegan datos de otro dispositivo: se vuelven a leer.
+  useEffect(() => {
+    const f = async () => {
+      if (!ready.current) return;
+      const list = await get<Deck[]>('decks'); if (list?.length) setDecks(list);
+      setItems((await get<Item[]>('compra')) ?? []);
+    };
+    window.addEventListener('duel-datos', f); return () => window.removeEventListener('duel-datos', f);
+  }, []);
   useEffect(() => { if (ready.current) put('decks', decks).catch(() => setMsg('No se pudo guardar el mazo.')); }, [decks]);
   useEffect(() => { if (ready.current) put('compra', items).catch(() => setMsg('No se pudo guardar la lista de compra.')); }, [items]);
 
