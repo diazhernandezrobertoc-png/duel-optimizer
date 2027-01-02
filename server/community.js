@@ -592,6 +592,7 @@ async function route(request, env, me, url) {
     return json({ ok: true });
   }
   if (path === 'notifications') {
+    if (method === 'POST' && (body.id || body.upto)) { await (body.id ? run(env, 'delete from c_notifs where user_id = ? and id = ?', me.id, Number(body.id)) : run(env, 'delete from c_notifs where user_id = ? and id <= ?', me.id, Number(body.upto))); return json({ ok: true }); }
     if (method === 'POST') { await run(env, 'update c_notifs set seen = 1 where user_id = ?', me.id); return json({ ok: true }); }
     return json({ items: await many(env, 'select id, ts, kind, server_id as server, channel, text, seen from c_notifs where user_id = ? order by id desc limit 40', me.id) });
   }

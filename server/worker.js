@@ -393,6 +393,7 @@ async function api(request, env, path) {
       pending: staff ? (await one(env, "select count(*) as n from users where status = 'pending' and role = 'user'")).n : 0,
     });
   }
+  if (path === '/api/notifications/delete' && method === 'POST') { const b = await body(), id = Number(b.id), upto = Number(b.upto); if (!(Number.isInteger(id) && id > 0) && !(Number.isInteger(upto) && upto > 0)) return fail(400, 'Aviso no válido.'); await (id > 0 ? run(env, 'delete from notifications where user_id = ? and id = ?', me.id, id) : run(env, 'delete from notifications where user_id = ? and id <= ?', me.id, upto)); return json({ ok: true }); }
   if (path === '/api/notifications/read' && method === 'POST') { await run(env, 'update notifications set seen = 1 where user_id = ?', me.id); return json({ ok: true }); }
   // Quien tenga un móvil abierto no puede ir probando contraseñas.
   if (['/api/password', '/api/recovery', '/api/account/delete', '/api/confirm'].includes(path) && method === 'POST' && !(await allow(env, 'clave:' + me.id, 20))) return fail(429, 'Demasiados intentos hoy. Prueba mañana.');

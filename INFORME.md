@@ -181,3 +181,7 @@ LP, daño, recuperación, mitad, deshacer, turnos y fases (nombres del reglament
 - **Ser juez / organizador**: la solicitud está también en Reglas y Jueces y en Torneos.
 - **Adivina la carta**: lista de cartas posibles que se descarta sola, 3 pistas por partida (5 de experiencia menos cada una) y práctica sin límite. Reglas comunes a servidor y pantalla en `src/core/pistas.js`. En 1.500 partidas simuladas eligiendo al azar entre las posibles, la media es de unos 4 intentos sin pistas y ninguna pasó de 8.
 - **Versión nueva**: si la app está abierta cuando hay una actualización, sale un botón para cargarla.
+
+## Avisos y desplegables (2-1-2027)
+- Los avisos de Inicio y de la comunidad se borran con la ✕, deslizando a un lado o todos a la vez (con confirmación). `src/app/Notes.tsx`; el servidor solo borra los de la propia cuenta y «todas» no toca los que lleguen después.
+- Notificaciones, Últimos mazos, Actividad reciente, Comunidad y Novedades son desplegables. Empiezan cerrados y cada móvil recuerda los que se dejan abiertos.

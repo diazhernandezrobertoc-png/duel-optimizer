@@ -202,6 +202,7 @@ test('mensajes privados, privacidad y bloqueos', async () => {
   assert.equal((await say('ana', dm, 'otra')).status, 200);
   await api(u('mod'), '/api/c/prefs', { scope: dm, muted: true });
   await api(u('mod'), '/api/c/notifications', {});
+  { const l = async (n: string) => (await api(u(n), '/api/c/notifications')).items.map((x: any) => x.id), mine = await l('ana'), other = (await l('mod')).length; if (mine.length) { await api(u('mod'), '/api/c/notifications', { id: mine[0] }); assert.equal((await l('ana')).length, mine.length); const keep = db.prepare('select * from c_notifs where id = ?').get(mine[0]) as any; await api(u('ana'), '/api/c/notifications', { id: mine[0] }); assert.equal((await l('ana')).length, mine.length - 1); db.prepare('insert into c_notifs(id, user_id, ts, kind, server_id, channel, message_id, text, seen) values(?,?,?,?,?,?,?,?,?)').run(keep.id, keep.user_id, keep.ts, keep.kind, keep.server_id, keep.channel, keep.message_id, keep.text, keep.seen); } assert.equal((await l('mod')).length, other); }
   await say('ana', dm, 'silenciado');
   assert.equal((await state('mod')).unread, 0);
 });

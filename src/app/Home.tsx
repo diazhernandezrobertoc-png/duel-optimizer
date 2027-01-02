@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { Deck } from '../core/types';
 import { day, left, type Me } from './session';
 import { SECTIONS, Scene, type SectionId } from './sections';
 import { NewsCard } from './News';
 import { Today } from './Games';
+import { Fold, NoteList, useFolds } from './Notes';
 
 export type Dest = 'deck' | 'score' | 'hand' | 'play' | 'opt' | 'combo' | 'arena' | 'meta' | 'col' | 'community' | 'admin' | 'account' | 'market' | 'rules' | 'tournaments' | 'feed' | 'games';
 const MORE: [Dest, string, string, string][] = [
@@ -18,9 +19,12 @@ const Svg = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="24" height
 
 export const GREETING = { top: 'Bienvenido', text: 'Construye, analiza y practica tus mazos de Yu-Gi-Oh! TCG.' };
 
-export function Home({ me, decks, go, openDeck, read, unreadChat }: { me: Me; decks: Deck[]; go: (d: Dest) => void; openDeck: (id: string) => void; read: () => void; unreadChat: number }) {
+export function Home({ me, decks, go, openDeck, read, erase, bell, ring, unreadChat }: { ring: boolean; erase: (b: object) => Promise<boolean>; bell: React.MutableRefObject<(() => void) | undefined>; me: Me; decks: Deck[]; go: (d: Dest) => void; openDeck: (id: string) => void; read: () => void; unreadChat: number }) {
   const u = me.user, staff = u.role !== 'user';
   const [soon, setSoon] = useState<SectionId>();
+  const folds = useFolds(), show = () => { folds.set('notificaciones', true); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView({ block: 'start' }), 60); };
+  // La campana de arriba abre este desplegable, también si se pulsa desde otra pantalla.
+  useEffect(() => { bell.current = show; if (ring) show(); return () => { bell.current = undefined; }; }, []);
   const recent = [...decks].sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)).slice(0, 4);
   const unread = me.notifications.filter((n) => !n.seen).length;
   // Actividad real de la cuenta: los mazos que se han ido guardando.
@@ -38,12 +42,12 @@ export function Home({ me, decks, go, openDeck, read, unreadChat }: { me: Me; de
       <span className="art2"><Scene id={s.id} /></span><b>{s.name}</b><em>{s.ready ? 'Abrir →' : 'En preparación'}</em></button>)}</div>
     {pending && <div className="notice"><b>{pending.name}</b><br />{pending.short} Todavía no está disponible.</div>}
     <div className="tools">{MORE.map(([k, t, d, icon]) => <button key={k} className="tool" onClick={() => go(k)}><span><Svg d={icon} /></span><b>{t}</b><small>{d}</small></button>)}</div>
-    <div className="cols">
-      <section><h2>Últimos mazos</h2>{recent.map((d) => <button key={d.id} className="recent" onClick={() => openDeck(d.id)}><b>{d.name}</b><small>Main {d.main.length} · Extra {d.extra.length} · Side {d.side.length}{d.updated ? ` · ${day(d.updated)}` : ''}</small></button>)}</section>
-      <section><h2>Actividad reciente</h2>{activity.map((a, i) => <p className="event" key={i}><small>{day(a.ts)}</small><br />{a.text}</p>)}{!activity.length && <p className="mute">Aquí verás tus últimos cambios.</p>}</section>
-      <section id="notificaciones"><h2>Notificaciones</h2>{me.notifications.length ? <>{me.notifications.slice(0, 6).map((n) => <div className={'panel' + (n.seen ? '' : ' unread')} key={n.id}><small>{day(n.ts)}</small><p>{n.text}</p></div>)}{!!unread && <button onClick={read}>Marcar como leídas</button>}</> : <p className="mute">No tienes notificaciones.</p>}</section>
-      <section><h2>Comunidad</h2><p className="mute">{unreadChat ? `Tienes ${unreadChat} mensaje(s) sin leer.` : 'Habla con otros duelistas y comparte tus mazos.'}</p><button className="wide" onClick={() => go('feed')}>Publicaciones y mazos</button><button className="wide" onClick={() => go('community')}>Servidores y mensajes</button></section>
+    <div className="folds">
+      <Fold id="notificaciones" title="Notificaciones" count={unread + me.pending} folds={folds}>{!!me.pending && <button className="wide gold" onClick={() => go('admin')}>{me.pending} pendiente(s) en Administración</button>}<NoteList items={me.notifications} when={day} erase={erase} />{!!unread && <button className="wide" onClick={read}>Marcar como leídas</button>}</Fold>
+      <Fold id="mazos" title="Últimos mazos" folds={folds}>{recent.map((d) => <button key={d.id} className="recent" onClick={() => openDeck(d.id)}><b>{d.name}</b><small>Main {d.main.length} · Extra {d.extra.length} · Side {d.side.length}{d.updated ? ` · ${day(d.updated)}` : ''}</small></button>)}</Fold>
+      <Fold id="actividad" title="Actividad reciente" folds={folds}>{activity.map((a, i) => <p className="event" key={i}><small>{day(a.ts)}</small><br />{a.text}</p>)}{!activity.length && <p className="mute">Aquí verás tus últimos cambios.</p>}</Fold>
+      <Fold id="comunidad" title="Comunidad" count={unreadChat} folds={folds}><p className="mute">{unreadChat ? `Tienes ${unreadChat} aviso(s) sin leer.` : 'Habla con otros duelistas y comparte tus mazos.'}</p><button className="wide" onClick={() => go('feed')}>Publicaciones y mazos</button><button className="wide" onClick={() => go('community')}>Servidores y mensajes</button></Fold>
+      <Fold id="novedades" title="Novedades" folds={folds}>{me.news.length ? <div className="newsgrid">{me.news.slice(0, 4).map((n) => <NewsCard key={n.id} n={n} />)}</div> : <p className="mute">No hay novedades publicadas.</p>}</Fold>
     </div>
-    <h2>Novedades</h2>{me.news.length ? <div className="newsgrid">{me.news.slice(0, 4).map((n) => <NewsCard key={n.id} n={n} />)}</div> : <p className="mute">No hay novedades publicadas.</p>}
   </div>;
 }

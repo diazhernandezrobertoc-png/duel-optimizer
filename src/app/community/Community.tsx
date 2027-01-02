@@ -1,4 +1,5 @@
 // Comunidad con el aspecto de un chat por servidores. Datos y permisos vienen siempre del servidor.
+import { NoteList } from '../Notes';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { P, call, upload, time, type State, type Member, type Profile, type Channel } from './api';
 import { Avatar, Icon, Modal } from './ui';
@@ -178,8 +179,7 @@ function Alerts({ close, pick }: { close: () => void; pick: (channel: string | n
   useEffect(() => { call('notifications').then((r) => r && setList(r.items)); }, []);
   return <Modal title="Avisos" close={close}>
     {list?.some((n) => !n.seen) && <button className="wide" onClick={async () => { await call('notifications', {}); setList(list.map((n) => ({ ...n, seen: 1 }))); }}>Marcar todo como leído</button>}
-    {list && !list.length && <p className="mute">No tienes avisos.</p>}
-    {list?.map((n) => <button key={n.id} className={'recent' + (n.seen ? '' : ' unread')} onClick={() => pick(n.channel, n.server)}><small>{time(n.ts)}</small>{n.text}</button>)}
+    {list && <NoteList items={list} when={time} pick={(n) => pick(n.channel, n.server)} erase={async (b) => !!(await call('notifications', b))} />}
     <p className="mute">Los avisos se ven dentro de la aplicación; todavía no llegan como notificación del teléfono.</p>
   </Modal>;
 }

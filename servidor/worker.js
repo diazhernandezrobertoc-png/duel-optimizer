@@ -692,6 +692,10 @@ async function route(request, env, me, url) {
     return json({ ok: true });
   }
   if (path === "notifications") {
+    if (method === "POST" && (body.id || body.upto)) {
+      await (body.id ? run(env, "delete from c_notifs where user_id = ? and id = ?", me.id, Number(body.id)) : run(env, "delete from c_notifs where user_id = ? and id <= ?", me.id, Number(body.upto)));
+      return json({ ok: true });
+    }
     if (method === "POST") {
       await run(env, "update c_notifs set seen = 1 where user_id = ?", me.id);
       return json({ ok: true });
@@ -3386,6 +3390,12 @@ async function api(request, env, path) {
       news: stateOf(me) === "active" ? await published(env, 10) : [],
       pending: staff2 ? (await one4(env, "select count(*) as n from users where status = 'pending' and role = 'user'")).n : 0
     });
+  }
+  if (path === "/api/notifications/delete" && method === "POST") {
+    const b = await body(), id = Number(b.id), upto = Number(b.upto);
+    if (!(Number.isInteger(id) && id > 0) && !(Number.isInteger(upto) && upto > 0)) return fail3(400, "Aviso no v\xE1lido.");
+    await (id > 0 ? run3(env, "delete from notifications where user_id = ? and id = ?", me.id, id) : run3(env, "delete from notifications where user_id = ? and id <= ?", me.id, upto));
+    return json5({ ok: true });
   }
   if (path === "/api/notifications/read" && method === "POST") {
     await run3(env, "update notifications set seen = 1 where user_id = ?", me.id);

@@ -21,6 +21,12 @@ test('un administrador no puede cambiar contraseñas; el propietario sí, con av
   assert.equal((await call('/api/admin/users/' + v.id, o.c, { action: 'password', key: sha('v') })).s, 200); v.c = (await call('/api/login', undefined, { email: 'v@a.es', password: sha('v') })).c;
   assert.ok((await call('/api/me', v.c)).j.notifications[0].text.includes('contraseña temporal'));
 });
+test('avisos: se borran de uno en uno o todos, y solo los propios', async () => {
+  const add = (x: any, t: string) => (db.prepare('insert into notifications(user_id, ts, text, seen) values(?, 1, ?, 0) returning id').get(x.id, t) as any).id as number, mine = (x: any) => (db.prepare('select id from notifications where user_id = ? order by id').all(x.id) as any[]).map((r) => r.id); db.prepare('delete from notifications').run();
+  const [u1, v1, u2, u3] = [add(u, '1'), add(v, '2'), add(u, '3'), add(u, '4')], del = (c: any, b: any) => call('/api/notifications/delete', c, b);
+  assert.equal((await del(undefined, { id: u1 })).s, 401); for (const b of [{}, { id: 'x' }, { id: -1 }, { upto: 0 }, { id: 1.5 }]) assert.equal((await del(u.c, b)).s, 400);
+  await del(v.c, { id: u1 }); assert.deepEqual(mine(u), [u1, u2, u3], 'no se borra lo ajeno'); await del(u.c, { id: u1 }); assert.deepEqual(mine(u), [u2, u3]); await del(u.c, { upto: u2 }); assert.deepEqual(mine(u), [u3], 'lo que llegue después se conserva'); assert.deepEqual(mine(v), [v1]);
+});
 test('modalidades: se piden, solo las concede el propietario y no dan permisos de administración', async () => {
   const about = 'Soy juez de nivel 1, se puede comprobar en mi tienda';
   for (const kind of ['admin', 'owner', 'toString', '']) assert.equal((await call('/api/badges', u.c, { kind, about })).s, 400);

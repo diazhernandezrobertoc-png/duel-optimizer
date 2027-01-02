@@ -105,6 +105,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   const [tab, setTabNow] = useState<Tab>(toMarket() ? 'market' : invited() ? 'community' : 'home');
   const [shop, setShop] = useState<MarketView | undefined>(() => (wantsShop() ? { v: 'join' } : undefined)), [room, setRoom] = useState(''), inner = useRef<() => boolean>(undefined);
   const [toPost, setToPost] = useState<string>();
+  const bell = useRef<(() => void) | undefined>(undefined), ring = useRef(false);
   useLiveConnection(); useLive(['note'], () => reload());
   const trail = useRef<{ tab: Tab; src?: Card; y: number }[]>([]);
   const [social, setSocial] = useState(0);
@@ -204,6 +205,8 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
     else { setTab('ana'); setAna(d); }
     window.scrollTo(0, 0);
   };
+  const openNotes = () => { if (bell.current) return bell.current(); ring.current = true; setTab('home'); setTimeout(() => { ring.current = false; }, 500); };
+  const erase = async (b: object) => { const r = await req('api/notifications/delete', 'POST', b); if (r.status === 200) reload(); return r.status === 200; };
   const read = async () => { await req('api/notifications/read', 'POST', {}); reload(); };
   const unread = me.notifications.filter((n) => !n.seen).length + me.pending;
   const addCard = (c: Card, zone?: Zone) => {
@@ -216,7 +219,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
   return <>
     <header>{tab !== 'home' && <button className="backbtn" aria-label="Volver" onClick={back}><Icon k="back" /></button>}<button className="brand" onClick={() => setTab('home')} aria-label="Inicio"><img src="brand-logo-s.png" alt="DUEL OPTIMIZER" width="128" height="42" /></button>
       <div className="hbtns"><button aria-label="Comunidad" onClick={() => go('community')}>👥{!!social && <em>{social > 9 ? '9+' : social}</em>}</button>
-        <button aria-label="Notificaciones" onClick={() => { setTab('home'); setTimeout(() => document.getElementById('notificaciones')?.scrollIntoView(), 50); }}>🔔{!!unread && <em>{unread}</em>}</button>
+        <button aria-label="Notificaciones" onClick={openNotes}>🔔{!!unread && <em>{unread}</em>}</button>
         <button aria-label="Mi perfil" className="avatar" onClick={() => go('account')}>{me.user.email[0].toUpperCase()}</button></div>
       {tab !== 'home' && tab !== 'admin' && tab !== 'community' && tab !== 'arena' && !['market', 'rules', 'tournaments', 'feed', 'games'].includes(tab) && <><select aria-label="Mazo" value={deck.id} onChange={(e) => setCur(e.target.value)}>
         {decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
@@ -227,7 +230,7 @@ function App({ me, reload }: { me: Me; reload: () => void }) {
       {msg && <button className="notice" onClick={() => setMsg('')}>{msg} ✕</button>}
       {!cat && !status && <section className="panel"><h2>Catálogo no disponible</h2><button className="gold" onClick={() => sync()}>Reintentar</button></section>}
       {!!alerts.length && <section className="notice legal" role="status"><b>La lista TCG ha cambiado y afecta a tus mazos</b>{alerts.map((a) => <p key={a}>{a}</p>)}<button onClick={() => setAlerts([])}>Entendido</button></section>}
-      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
+      {tab === 'home' && <Home me={me} decks={decks} go={go} read={read} erase={erase} bell={bell} ring={ring.current} openDeck={(id) => { setCur(id); setTab('deck'); }} unreadChat={social} />}
       {tab === 'home' && <Footer />}
       {tab === 'community' && <Social byId={byId} decks={decks} exit={back} room={room} market={(name) => openMarket(name ? { v: 'seller', name } : undefined)} openShared={(s) => {
         const known = (ids: number[]) => ids.filter((id) => byId.has(id));

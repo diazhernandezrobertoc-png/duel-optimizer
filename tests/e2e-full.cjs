@@ -129,7 +129,7 @@ const { DatabaseSync } = require('node:sqlite');
   await vis.getByLabel('Correo o usuario anterior').fill('visita@prueba.com'); await vis.getByLabel('Contraseña (mínimo 8)').fill('clave-segura');
   await vis.getByRole('link', { name: 'condiciones de uso' }).click(); await vis.getByRole('dialog', { name: 'Condiciones de uso' }).getByRole('button', { name: '← Volver' }).click();
   assert.strictEqual(await vis.getByLabel('Correo o usuario anterior').inputValue(), 'visita@prueba.com', 'leer las condiciones no borra el formulario');
-  await vis.getByRole('button', { name: 'Registrarme' }).click(); await vis.getByRole('heading', { name: 'visita' }).waitFor(); await vis.getByRole('heading', { name: 'Nueva portada' }).waitFor();
+  await vis.getByRole('button', { name: 'Registrarme' }).click(); await vis.getByRole('heading', { name: 'visita' }).waitFor(); await vis.locator('#novedades').getByRole('button').first().click(); await vis.getByRole('heading', { name: 'Nueva portada' }).waitFor();
   assert.strictEqual(await vis.evaluate(() => location.hash), '');
   await vis.screenshot({ path: '/tmp/panel.png', fullPage: true });
   assert(await vis.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'scroll horizontal panel');
